@@ -3,6 +3,7 @@ const fs = require('fs'), path = require('path'), vm = require('vm'), crypto = r
 const read = f => fs.readFileSync(path.join(__dirname, '../gas', f), 'utf8');
 class Range {
   constructor(s, r, c, n, m) { Object.assign(this, { s, r, c, n, m }); }
+  getDisplayValues() { return this.getValues().map(r => r.map(String)); }
   getValues() { return Array.from({ length: this.n }, (_, i) => Array.from({ length: this.m }, (_, j) => (this.s.d[this.r - 1 + i] || [])[this.c - 1 + j] ?? '')); }
   setValues(v) {
     assert.equal(v.length, this.n); if (this.r + this.n - 1 > this.s.maxR || this.c + this.m - 1 > this.s.maxC) throw Error('범위를 벗어남');
@@ -13,6 +14,7 @@ class Range {
 ['setFontWeight', 'setBackground', 'setFontColor', 'setNumberFormat'].forEach(k => Range.prototype[k] = function () { return this; });
 class Sheet {
   constructor(d = []) { this.d = d; this.maxR = 1000; this.maxC = 26; }
+  getDataRange() { return new Range(this, 1, 1, this.getLastRow(), this.getLastColumn()); }
   getLastRow() { let n = this.d.length; while (n && !(this.d[n - 1] || []).some(x => x !== '' && x !== undefined)) n--; return n; }
   getLastColumn() { return Math.max(0, ...this.d.map(r => (r || []).length)); }
   getMaxRows() { return this.maxR; } getMaxColumns() { return this.maxC; }
@@ -26,15 +28,24 @@ const sheets = {
   teachers: new Sheet([['instCode', 'name', 'subject', 'email', 'pw', 'isAdmin', 'isInstAdmin', 'createdAt'], ['OLD', '가교사', '국어', 'a@test.kr', 'plainpw1', false, false, '']]),
   ideas: new Sheet([['id', 'instCode', 'teacherName', 'title', 'content', 'tags', 'fileName', 'fileUrl', 'likesCount', 'createdAt'], ['IDEA_1', 'OLD', '가교사', '옛 글', '내용', '', '', '', 0, '2026-11-17T00:33:47.937Z']])
 };
+// 구버전 시트(가짜 이름). 일정 15개의 나눔교사는 T1~T4
+const oldSheets = {}, sharing = { now: 'ANYONE_WITH_LINK' }, pad = n => Array(n).fill('');
+oldSheets['교사명단'] = new Sheet([pad(11), ['1', 'test', '', '', 'x'], ['2', '하나갑', '국어', 'h1@test.kr', 'long-enough-1', ...pad(5), '2026-03-04 15:26:11'], ['3', '두리을', '기술가정 (대표)', 'h2@test.kr', 1234], ['4', '세나병', '수학', '', ''], ['5', '네모정', '영어', 'h4@test.kr', 'a'.repeat(64)], ['6', '참관', '', '', 'x']]);
+oldSheets['수업나눔일정'] = new Sheet([pad(10), ...Array.from({ length: 15 }, (_, i) => [String(i + 1), '', '', '', ['하나갑', '두리을', '세나병', '네모정'][i % 4]])]);
+oldSheets['참관신청'] = new Sheet([pad(6), ['1', '5', '두리을', '2026-04-03 8:31:54', '신청완료', ''], ['2', '1', '두리을', '2026-03-11 8:31:54', '신청완료', '출석'], ['3', '5', '두리을', '2026-04-03 8:31:54', '신청완료', ''], ['4', '5', '없는이', '2026-04-03 8:31:54', '', '']]);
+oldSheets['참관록'] = new Sheet([pad(8), ['1', '2', '두리을', '후기', '본문', '', '', '2026-04-03 9:19:59']]);
+oldSheets['수업아이디어'] = new Sheet([pad(10), ['1', '글', 'https://a.kr', '관리자', '', '', '', '0', '0', '2026-03-10 20:19:31']]);
+oldSheets['댓글'] = new Sheet([pad(5), ['1', '1', '하나갑', '댓글', '2026-03-10 20:22:32']]);
+oldSheets['좋아요'] = new Sheet([pad(3), ['1', '두리을', '2026-03-09 14:45:57'], ['1', '하나갑', '2026-03-10 20:21:47']]);
 const props = {}, cache = {}, blob = (d) => ({ getBytes: () => Buffer.from(d), getDataAsString: () => Buffer.from(d).toString('utf8'), raw: Buffer.from(d) });
 const g = {
   console: { error() { g.errs.push([...arguments].join(' ')); } }, errs: [],
-  SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: n => sheets[n] || null, insertSheet: n => sheets[n] = new Sheet() }), flush() { } },
+  SpreadsheetApp: { openById: () => ({ getSheetByName: n => oldSheets[n] || null }), getActiveSpreadsheet: () => ({ getId: () => 'NEW', getSheetByName: n => sheets[n] || null, insertSheet: n => sheets[n] = new Sheet() }), flush() { } },
   PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] ?? null, setProperty: (k, v) => { props[k] = v; } }) },
   CacheService: { getScriptCache: () => ({ get: k => cache[k] ?? null, put: (k, v) => { assert(v.length < 1e5); cache[k] = v; }, remove: k => { delete cache[k]; } }) },
   LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() { } }) },
   ContentService: { MimeType: { JSON: 1 }, createTextOutput: t => ({ t, setMimeType() { return this; } }) },
-  DriveApp: { Access: {}, Permission: {}, getFoldersByName: () => ({ hasNext: () => false }), createFolder: () => ({ createFile: () => ({ getUrl: () => 'https://drive.google.com/file/d/x', setSharing() { } }) }) },
+  DriveApp: { Access: { PRIVATE: 'PRIVATE' }, Permission: {}, getFileById: () => ({ getSharingAccess: () => sharing.now }), getFoldersByName: () => ({ hasNext: () => false }), createFolder: () => ({ createFile: () => ({ getUrl: () => 'https://drive.google.com/file/d/x', setSharing() { } }) }) },
   Utilities: {
     Charset: { UTF_8: 1 }, DigestAlgorithm: { SHA_256: 1 }, getUuid: () => crypto.randomUUID(), newBlob: blob,
     base64Encode: b => Buffer.from(b).toString('base64'), base64Decode: s => Buffer.from(s, 'base64'),
@@ -45,7 +56,7 @@ const g = {
   }
 };
 vm.createContext(g);
-const run = () => { ['Logic.gs', 'Seed.gs', 'Code.gs'].forEach(f => vm.runInContext(read(f), g)); };
+const run = () => { ['Logic.gs', 'Seed.gs', 'Code.gs', 'Migrate.gs'].forEach(f => vm.runInContext(read(f), g)); };
 run();
 const post = (action, payload, token) => { vm.runInContext('sheetMemo_={}', g); return JSON.parse(g.doPost({ postData: { contents: JSON.stringify({ action, payload, token }) } }).t); };
 const get = action => { vm.runInContext('sheetMemo_={}', g); return JSON.parse(g.doGet({ parameter: { action } }).t); };
@@ -114,5 +125,23 @@ no('틀린 최고 관리자 암호', post('registerInstitution', { master: 'x', 
 ok('기관 등록', post('registerInstitution', { master: 'test-master-code', code: 'NEW', name: '새학교', email: 'c@test.kr', pw: 'newschool1' }).ok); ok('새 기관은 기본 배점·분과로 시작', post('login', { inst: 'NEW', id: 'c@test.kr', pw: 'newschool1' }).state.groups.length === 4);
 for (let i = 0; i < 9; i++) r = post('login', { inst: 'OLD', id: '가교사', pw: 'bad' }); no('연속 실패 잠금', r, /잠겼/);
 ok('시연 데이터는 그대로', JSON.stringify(get('demo').state.applications) === JSON.stringify(d.state.applications)); ok('시연 기관 토큰 불가', !JSON.stringify(sheets.institutions.d).includes('undefined'));
+// 구버전 계정과 실명 기록 이전
+const mig = who => { vm.runInContext('sheetMemo_={}', g); try { return { ok: true, ...g.migrate_('OLD', who) }; } catch (e) { return { ok: false, msg: e.message }; } };
+const before = JSON.stringify([sheets.teachers.d, sheets.schedules.d]);
+no('공개된 시트에는 옮기지 않음', mig('하나갑'), /제한됨/); sharing.now = 'PRIVATE';
+no('명단에 없는 관리자', mig('아무개'), /명단/); no('비밀번호 없는 관리자', mig('세나병'), /비밀번호/);
+ok('막혔을 때 시트는 그대로', JSON.stringify([sheets.teachers.d, sheets.schedules.d]) === before);
+r = mig('하나갑'); ok('이전 집계', r.teachers === 4 && r.schedules === 25 && r.applications === 2 && r.ready === 2 && r.noPw === 2 && r.weak === 1); no('두 번 옮기기', mig('하나갑'), /이미/);
+const S9 = 'SAMHYEON', mineRows = sheets.teachers.d.filter(x => x[0] === S9);
+ok('비밀번호는 모두 암호화', mineRows.length === 4 && mineRows.every(x => x[4] === '' || /^h1\$/.test(x[4])) && !/long-enough-1|"1234"/.test(JSON.stringify(sheets)));
+let m1 = post('login', { inst: S9, id: '하나갑', pw: 'long-enough-1' }); ok('관리자 교사 로그인', m1.ok && m1.me.admin && !m1.weak);
+let m2 = post('login', { inst: S9, id: 'H2@test.kr', pw: '1234' }); ok('이메일 로그인과 짧은 암호 안내', m2.ok && m2.me.name === '두리을' && !m2.me.admin && m2.weak);
+no('틀린 비밀번호', post('login', { inst: S9, id: '두리을', pw: '12345' }), /맞지/); no('암호화된 옛 값으로는 로그인 불가', post('login', { inst: S9, id: '네모정', pw: 'a'.repeat(64) }), /맞지/);
+no('시험 계정은 옮기지 않음', post('login', { inst: S9, id: 'test', pw: 'x' }), /맞지/);
+ok('실명 기록 연결', m2.state.schedules.find(x => x.id === 'S1').teacherName === '하나갑' && m2.state.applications.filter(x => x.teacherName === '두리을').length === 2 && m2.state.teachers.find(x => x.name === '두리을').subject === '기술·가정' && m2.state.reports.length === 1 && m2.state.ideas[0].content === 'https://a.kr' && m2.state.likes.length === 1);
+ok('집계는 시연과 같음', L.yearStats(m2.state, 2026).total === 470); ok('동료 메일 숨김', !JSON.stringify(m2.state).includes('h1@test.kr'));
+r = post('resetPassword', { name: '세나병' }, m1.token); ok('비밀번호 없는 교원은 임시 비밀번호로', post('login', { inst: S9, id: '세나병', pw: r.temp }).ok);
+r = post('saveProfile', { subject: '', email: '', oldPw: '1234', newPw: 'changed-99' }, m2.token); ok('교과가 비어도 비밀번호 변경', r.ok); ok('바꾼 비밀번호 로그인', post('login', { inst: S9, id: '두리을', pw: 'changed-99' }).ok);
+ok('로그인 전에는 실명이 보이지 않음', !/하나갑|두리을|세나병|네모정/.test(JSON.stringify([get('demo'), get('institutions')])));
 ok('예상 밖 오류 없음 ' + g.errs, g.errs.length === 0);
 console.log('통과 ' + n + '건');

@@ -344,7 +344,11 @@ function login_(p) {
   var id = who;
   if (who.indexOf('@') > 0) {
     var ins = rows_('institutions').filter(function (r) { return sameInst_(r.code, inst); })[0];
-    id = ins && ins.email.toLowerCase() === who.toLowerCase() ? '@admin' : '';
+    id = ins && ins.pw && ins.email.toLowerCase() === who.toLowerCase() ? '@admin' : '';
+    if (!id) { // 교사도 이메일로 로그인할 수 있다. 같은 이메일이 둘이면 이름으로만 받는다.
+      var same = rows_('teachers').filter(function (r) { return sameInst_(r.instCode, inst) && r.email.toLowerCase() === who.toLowerCase(); });
+      if (same.length === 1) id = same[0].name;
+    }
   }
   var a = id ? account_(inst, id) : null;
   if (!a || !checkPw_(a.pw, String(p.pw))) {
@@ -359,7 +363,7 @@ function login_(p) {
   }
   cache.remove(key);
   var me = { inst: inst, name: a.name, admin: a.admin };
-  return { inst: inst, token: makeToken_({ inst: inst, id: id, ver: a.ver }), me: me, state: publicState_(inst, me) };
+  return { inst: inst, token: makeToken_({ inst: inst, id: id, ver: a.ver }), me: me, weak: String(p.pw).length < 8, state: publicState_(inst, me) };
 }
 function registerTeacher_(p) {
   var inst = String(p.inst || '').trim().toUpperCase();
@@ -392,7 +396,7 @@ function saveProfile_(p, me) {
   var a = account_(me.inst, me.id);
   if (!checkPw_(a.pw, String(p.oldPw || ''))) throw userError_('현재 비밀번호가 맞지 않습니다.');
   var patch = {};
-  if (a.table === 'teachers') { patch.subject = clean_(p.subject, 20, '교과'); patch.email = email_(p.email); }
+  if (a.table === 'teachers') { patch.subject = p.subject ? clean_(p.subject, 20, '교과') : ''; patch.email = p.email ? email_(p.email) : ''; }
   if (p.newPw) patch.pw = newHash_(needPw_(p.newPw));
   return withLock_(function () {
     patch_(a.table, a.row._row, patch);

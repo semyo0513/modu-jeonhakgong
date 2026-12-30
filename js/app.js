@@ -129,8 +129,8 @@
     var saved = ''; try { saved = localStorage.getItem('jh_inst') || ''; } catch (e) { /* 무시 */ }
     var forms = {
       login: function () { return form([
-        field('학교', 'inst', { options: opts, value: saved }), field('이름 또는 관리자 이메일', 'id', { auto: 'username' }), field('비밀번호', 'pw', { type: 'password', auto: 'current-password' })
-      ], '로그인', async function (d) { var r = await S.post('login', d); try { localStorage.setItem('jh_inst', d.inst); } catch (e) { /* 무시 */ } S.openLive(r); go('home'); }); },
+        field('학교', 'inst', { options: opts, value: saved }), field('이름 또는 이메일', 'id', { auto: 'username' }), field('비밀번호', 'pw', { type: 'password', auto: 'current-password' })
+      ], '로그인', async function (d) { var r = await S.post('login', d); try { localStorage.setItem('jh_inst', d.inst); } catch (e) { /* 무시 */ } S.openLive(r); go(r.weak ? 'set' : 'home'); if (r.weak) toast('비밀번호가 짧습니다. 8자 이상으로 바꿔 주세요.', true); }); },
       join: function () { return form([
         field('학교', 'inst', { options: opts, value: saved }), h('div', { class: 'two' }, field('이름', 'name', { max: 20 }), field('교과', 'subject', { max: 20 })),
         field('이메일', 'email', { type: 'email' }), field('비밀번호', 'pw', { type: 'password', hint: '8자 이상', auto: 'new-password' })
@@ -222,8 +222,8 @@
   var legend = function () { return h('div', { class: 'legend' }, h('span', null, h('i'), '교내 교원'), h('span', null, h('i', { class: 'o' }), '외부 참관')); };
   function kpis(list) { return h('dl', { class: 'kpis' }, list.map(function (k) { return h('div', { class: 'kpi' }, h('dt', null, k[0]), h('dd', { class: 'num' }, String(k[1]), h('small', null, k[2])), h('p', null, k[3])); })); }
 
-  /** 성과를 정리할 해. 시연은 2026년, 학교는 올해 */
-  function baseYear() { return S.mode === 'demo' ? 2026 : +S.today().slice(0, 4); }
+  /** 성과를 정리할 해. 시연은 2026년, 학교는 이번 학년도(1·2월은 지난해) */
+  function baseYear() { var d = S.today(); return S.mode === 'demo' ? 2026 : +d.slice(0, 4) - (d.slice(5, 7) < '03' ? 1 : 0); }
   var PAGES = {};
   /* ═════ 홈 ═════ */
   PAGES.home = function () {
@@ -256,7 +256,7 @@
 
   /* ═════ 수업나눔 ═════ */
   function applyBtn(s) {
-    if (past(s) || S.me.admin || s.teacherName === S.me.name) return null;
+    if (past(s) || !teacher() || s.teacherName === S.me.name) return null;
     var a = myApp(s.id), full = s.capacity > 0 && apps(s.id).length >= s.capacity;
     if (a) return btn('신청 취소', 'line', function (e) { act('cancelApply', { id: s.id }, e.currentTarget); });
     return btn(full ? '정원 마감' : '참관 신청', 'main', function (e) { act('apply', { id: s.id }, e.currentTarget); }, { disabled: full || s.status !== '모집중' });
@@ -273,7 +273,7 @@
         h('div', { class: 'seg' }, years.map(function (y) { return h('button', { type: 'button', 'aria-pressed': String(y === ui.year), onclick: function () { ui.year = y; ui.subject = ''; refresh(); } }, y + '년'); })),
         h('select', { 'aria-label': '교과', onchange: function (e) { ui.subject = e.target.value; refresh(); } }, h('option', { value: '' }, '모든 교과'), subs.map(function (s) { return h('option', { value: s, selected: s === ui.subject }, s); })),
         h('input', { type: 'search', placeholder: '주제, 질문, 교사 찾기', 'aria-label': '수업 찾기', 'data-keep': 'q', value: ui.q, oninput: function (e) { ui.q = e.target.value; if (!e.isComposing) refresh(); }, oncompositionend: function (e) { ui.q = e.target.value; refresh(); } }),
-        S.me.admin ? null : btn('내 수업만', ui.mine ? 'main' : 'line', function () { ui.mine = !ui.mine; refresh(); }, { 'aria-pressed': String(ui.mine) })),
+        !teacher() ? null : btn('내 수업만', ui.mine ? 'main' : 'line', function () { ui.mine = !ui.mine; refresh(); }, { 'aria-pressed': String(ui.mine) })),
       list.length ? h('div', { class: 'cards' }, list.map(function (s) {
         var n = apps(s.id).length, rep = S.state.reports.filter(function (r) { return r.scheduleId === s.id; }).length;
         return h('button', { type: 'button', class: 'card les', onclick: function () { detail(s.id); } },

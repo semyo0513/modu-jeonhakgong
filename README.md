@@ -26,6 +26,7 @@
 | `index.html` `css/` `js/` | 화면 (깃허브 Pages) |
 | `js/logic.js` | 화면과 서버가 함께 쓰는 규칙의 원본 |
 | `gas/Code.gs` | 서버 (Apps Script). 구글 시트에 읽고 쓴다 |
+| `gas/Migrate.gs` | 구버전 계정과 실명 기록을 학교 계정으로 한 번 옮기는 시트 메뉴 |
 | `tools/make-seed.mjs` | 구버전 기록을 새 구조로 옮기기와 합계 검산 (원본은 저장소에 없음) |
 | `tools/build.mjs` | `gas/Logic.gs` `gas/Seed.gs` `js/seed.js` 생성 |
 | `tests/` | 서버 시험. `gas.test.cjs`는 모의 환경, `live.test.mjs`는 배포 주소 |
