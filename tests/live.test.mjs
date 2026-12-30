@@ -9,8 +9,8 @@ const [demo, inst, a, b, c, d, e] = await Promise.all([
 const y = L.yearStats(demo.state, 2026);
 assert.deepEqual([y.total, y.classes, y.outer, y.subjects.length], [470, 13, 34, 8]);
 assert.deepEqual(L.scores(demo.state), L.scores(seed)); // 시트를 거쳐도 점수가 같다
-for (const k of ['schedules', 'reports', 'ideas', 'comments', 'goals']) assert.equal(demo.state[k].length, seed[k].length, k);
-assert.deepEqual(demo.state.schedules.map(s => [s.id, s.date, s.topic, s.external, s.capacity]), seed.schedules.map(s => [s.id, s.date, s.topic, s.external, s.capacity]));
+for (const k of ['teachers', 'applications', 'likes', 'schedules', 'reports', 'ideas', 'comments', 'goals']) assert.equal(demo.state[k].length, seed[k].length, k);
+assert.deepEqual(demo.state.schedules.map(s => [s.id, s.date, s.topic, s.dayCount, s.capacity]), seed.schedules.map(s => [s.id, s.date, s.topic, s.dayCount, s.capacity]));
 assert(!/"pw"|"email"/.test(JSON.stringify([demo, inst])), '개인정보 노출');
 for (const x of [a, b, c, d, e]) assert.equal(x.ok, false);
 console.log('통과. 기관:', inst.institutions.length, '/ 기관 등록 가능:', inst.canRegister, '/ 거절 문구:', [a, b, c, d, e].map(x => x.msg).join(' | '));

@@ -56,6 +56,13 @@ let d = get('demo'); ok('시연 데이터 자동 생성', d.ok && d.state.teache
 const L = require('../js/logic.js'), y = L.yearStats(d.state, 2026);
 ok('시트를 거친 뒤에도 합계 유지', y.total === 470 && y.classes === 13 && y.outer === 34);
 ok('시트를 거친 점수 = 원본 점수', JSON.stringify(L.scores(d.state)) === JSON.stringify(L.scores(require('../data/seed.json'))));
+ok('날짜별 전체 인원', y.rows.map(r => r.total).join() === '50,45,59,49,49,74,46,47,51');
+{ // 출석 표시가 없는 신청은 출석이 되지 않고, 전체 인원이 없는 학교는 개인별 출석으로 센다
+  const st = d.state, a4 = st.applications.filter(a => a.scheduleId === 'S5');
+  ok('4월 신청은 출석 아님', a4.length === 17 && a4.every(a => a.attended === false)); ok('출석 45건', st.applications.filter(a => a.attended).length === 45);
+  const bare = { ...st, schedules: st.schedules.map(s => ({ ...s, dayCount: 0, dayOuter: 0 })) }; ok('개인별 출석 집계', L.yearStats(bare, 2026).rows.find(r => r.date === '2026-06-12').total === 45);
+  ok('지어낸 값 없음', st.schedules.every(s => !s.coreQuestion && !s.verify && !s.aiLight && !s.planFileUrl) && st.ideas.length === 3 && st.reports.length === 1);
+}
 ok('캐시에서 읽어도 같음', JSON.stringify(get('demo')) === JSON.stringify(d));
 ok('공개 응답에 암호·메일 없음', !/"pw"|"email":"\S/.test(JSON.stringify(d)));
 ok('옛 자료 보존', sheets.ideas.d.some(r => r[0] === 'IDEA_1') && sheets.teachers.d.some(r => r[1] === '가교사'));
@@ -93,7 +100,7 @@ for (let i = 0; i < 7; i++) post('addComment', { id: iid, content: '댓글' + i 
 no('남의 글 삭제', post('deleteIdea', { id: iid }, t.token)); r = post('deleteIdea', { id: iid }, b.token); ok('글과 댓글 함께 삭제', r.ok && r.state.comments.length === 0 && r.state.ideas.length === 1);
 no('다른 기관 자료 접근', post('toggleLike', { id: 'D1' }, t.token), /찾을 수/);
 ok('분과 고르기', post('joinGroup', { id: 'G2' }, b.token).state.teachers.find(x => x.name === '나교사').groupId === 'G2');
-r = post('saveScores', { scores: { 댓글점수: 3 } }, a.token); ok('배점 저장', r.state.settings.find(x => x.key === '댓글점수').score === 3); ok('다른 기관 배점은 그대로', get('demo').state.settings.find(x => x.key === '댓글점수').score === 1);
+r = post('saveScores', { scores: { 댓글점수: 3 } }, a.token); ok('배점 저장', r.state.settings.find(x => x.key === '댓글점수').score === 3); ok('다른 기관 배점은 그대로', get('demo').state.settings.find(x => x.key === '댓글점수').score === 5);
 ok('등급 저장', post('saveLevels', { levels: [{ name: '하나', icon: '1', minScore: 0, color: '#112233' }] }, a.token).state.levels.length === 1);
 ok('학교명', post('saveConfig', { schoolName: '새이름중' }, a.token).state.inst.name === '새이름중');
 ok('파일 올리기', post('uploadFile', { name: '지도안.pdf', base64: 'AAAA' }, t.token).ok); no('실행 파일', post('uploadFile', { name: 'a.exe', base64: 'AAAA' }, t.token), /형식/);

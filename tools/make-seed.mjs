@@ -1,168 +1,119 @@
 /**
- * 삼현여자중학교 시연용 목업 데이터 만들기 → data/seed.json
+ * 구버전 웹앱(전학공 레벨업 ver5) 기록을 새 구조로 옮겨 data/seed.json 을 만든다.
  *   node tools/make-seed.mjs
  *
- * [실제 값에 맞춘 것]  운영 일자·참여 인원·공개수업 13개 주제·분과 4개·설문·성과 지표
- *                      출처: 2026 나눔중심학교 성과 발표 자료, 2027 AI 교육 선도학교 운영 계획서
- * [꾸며 낸 것]        교사 이름(모두 순우리말 가명), 누가 언제 참여했는지, 참관록·아이디어·댓글 글,
- *                      2027 수업의 날짜와 교시
+ * [읽는 것]  이전판/구버전_자료.json  구버전 시트에서 읽은 값(실명 포함, 깃허브에 올리지 않음)
+ *            이전판/가명표.json       실명과 가명 대조표(없으면 새로 만든다. 깃허브에 올리지 않음)
+ * [출처]    일정·신청·출석·참관록·아이디어·댓글·배점·등급 → 구버전 시트
+ *            날짜별 전체 인원·외부 인원·9월 이후 활동·분과 활동·설문 → 2026 나눔중심학교 성과 발표
+ *            성과 지표·2027 예정 수업 → 2027 AI 교육 선도학교 운영 계획서
+ * [원칙]    기록에 없는 값은 비워 둔다. 출석 표시가 없는 신청은 출석으로 바꾸지 않는다.
  */
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { randomInt } from 'node:crypto';
 import { createRequire } from 'node:module';
 const Logic = createRequire(import.meta.url)('../js/logic.js');
+const at = p => new URL('../' + encodeURI(p), import.meta.url);
+const old = JSON.parse(readFileSync(at('이전판/구버전_자료.json'), 'utf8'));
+const tab = (name, col = 'A1') => old[Object.keys(old).filter(k => k.startsWith(`'${name}'!${col}`)).sort((a, b) => old[b].flat().length - old[a].flat().length)[0]];
+const body = name => tab(name).slice(1);
+const need = (c, m) => { if (!c) throw Error(m); };
 
-// 항상 같은 결과가 나오는 난수
-let r0 = 20261230;
-const rnd = () => { r0 = (r0 * 1664525 + 1013904223) >>> 0; return r0 / 4294967296; };
-const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-
-/* ── 분과 4개 ─────────────────────────────────────────── */
-const groups = [
-  { id: 'G1', name: '호랑이 선생님', icon: '🐯', theme: '놀이로 여는 협력 수업', explore: '게이미피케이션과 협력 보드게임, 장애 인식개선 학습지', deepen: '패들렛 과정중심평가 실습, 웨일스페이스·투닝 활용' },
-  { id: 'G2', name: '퀴즈로 푸는 수업', icon: '❓', theme: '학생 참여형 형성평가', explore: '퀴즈앤, 아이톡톡 풀리수학 등 형성평가 도구', deepen: '라포라포로 만든 QR코드 방탈출 수업' },
-  { id: 'G3', name: '노션으로 여는 수업', icon: '📒', theme: '기록과 업무 경감', explore: '노션 수업계획서와 교무수첩 관리 사례', deepen: '마크다운 한 문서로 수업 PPT와 활동지 함께 만들기' },
-  { id: 'G4', name: '아이에답(AIEDAP)', icon: '🤖', theme: 'AI 융합수업 설계', explore: 'AI 융합교육, Distant Reading, 바이브코딩 개념', deepen: '바이브코딩으로 과정중심 글쓰기 챗봇 웹앱 제작' }
-];
-
-/* ── 교원 51명 (모두 가명) ─────────────────────────────── */
-const given = '하늘 바다 가람 나래 다온 라온 마루 보람 새벽 아람 초롱 한별 누리 도담 이든 슬기 소담 은솔 푸름 해솔 미르 여울 단비 아라 한울 새론 다솜 가온 보슬 하람 나린 윤슬 두리 달래 산들 우람 찬솔 솔잎 이슬 별하 온유 꽃님 시내 예솔 잔디 하얀 버들 큰솔 늘봄 참빛 다래'.split(' ');
+/* ── 교원: 시험용 계정을 빼고 가명으로 바꾼다 ──────────────── */
+const real = tab('교사명단', 'A2').filter(r => !['test', '참관'].includes(r[1])).map(r => ({ name: r[1].trim(), subject: (r[2] || '').replace(/\s*\(대표\)/, '').replace('기술가정', '기술·가정') }));
+const given = '하늘 바다 가람 나래 다온 라온 마루 보람 새벽 아람 초롱 한별 누리 도담 이든 슬기 소담 은솔 푸름 해솔 미르 여울 단비 아라 한울 새론 다솜 가온 보슬 하람 나린 윤슬 두리 달래 산들 우람 찬솔 솔잎 이슬 별하 샛별 꽃님 시내 예솔 잔디 하얀 버들 큰솔 늘봄 참빛 다래'.split(' ');
 const family = '김이박최정강조윤장임한오서신권황안송류홍'.split('');
-const subjects = [...'국국국국국국국수수수수수수수영영영영영영사사사사사과과과과과체체체체'].map(c => ({ 국: '국어', 수: '수학', 영: '영어', 사: '사회', 과: '과학', 체: '체육' })[c])
-  .concat(['기술·가정', '기술·가정', '기술·가정', '한문', '한문', '음악', '음악', '미술', '미술', '도덕', '도덕', '정보', '정보', '진로', '보건', '특수', '상담']);
-const T = given.map((g, i) => ({ name: family[(i * 7) % 20] + g, subject: subjects[i], groupId: groups[(i * 5 + (i >> 2)) % 4].id, status: '승인' }));
-if (T.length !== 51 || subjects.length !== 51) throw Error('교원 수 ' + T.length + '/' + subjects.length);
-const bySub = s => T.filter(t => t.subject === s).map(t => t.name);
-
-/* ── 2026 활동 9회 ────────────────────────────────────── */
-const plc = (n, date, eventTitle, topic, desc, inner) => ({ id: 'P' + n, kind: '전학공', eventTitle, subject: '전 교과', date, period: '7~8교시', topic, desc, inner });
-const cls = (n, date, k, subject, t, topic, desc, coreQuestion, verify, aiLight, inner, external = 0) =>
-  ({ id: 'C' + n, kind: '수업나눔', eventTitle: `제${k}회 수업나눔의 날`, subject, date, period: '7교시', teacherName: bySub(subject)[t], topic, desc, coreQuestion, verify, aiLight, inner, external, capacity: 25 });
-const events = [
-  plc(1, '2026-03-13', '분과형 연구회 출범', '네 개 주제 분과 출범과 도구 탐색', '전 교원이 관심 주제에 따라 분과를 고르고 한 해 연구 주제를 정했습니다.', 50),
-  cls(1, '2026-04-09', 1, '국어', 0, '‘읽기 트래커’로 만드는 독서 신호등', '학생이 문단마다 이해 정도를 신호등 색으로 표시하고, 막힌 문단을 모둠에서 함께 풀었습니다.', '나는 어느 문장에서 멈추었을까?', '내가 표시한 색과 짝의 색이 다른 까닭 찾기', '초록', 15),
-  cls(2, '2026-04-09', 1, '수학', 0, '방탈출·QR 퀴즈로 푸는 게임 기반 수학', '교실 곳곳의 QR 문제를 모둠이 함께 풀어 자물쇠 번호를 찾았습니다.', '이 단서는 어떤 식으로 바꿀 수 있을까?', '모둠 풀이를 서로 바꾸어 검산하기', '빨강', 16),
-  cls(3, '2026-04-09', 1, '국어', 1, '텍스트마이닝으로 읽는 「소나기」', '낱말 빈도와 연관어를 살펴 인물의 감정 흐름을 해석하고 근거를 찾았습니다.', '많이 나온 낱말이 중요한 낱말일까?', '빈도표의 결과를 본문 문장으로 확인하기', '노랑', 14),
-  cls(4, '2026-05-08', 2, '기술·가정', 0, '생활 속 불편함에서 출발한 발명', '우리 집과 학교의 불편을 모으고 해결 아이디어를 그림으로 설계했습니다.', '이 불편은 누구에게 가장 클까?', '비슷한 발명이 이미 있는지 찾아보기', '노랑', 12, 2),
-  cls(5, '2026-05-08', 2, '영어', 0, 'Kahoot으로 바로 보는 이해도', '실시간 응답 결과를 보며 헷갈린 문장을 함께 고쳐 읽었습니다.', '왜 이 보기를 골랐을까?', '오답이 많은 문항의 근거 문장 다시 찾기', '빨강', 13, 2),
-  cls(6, '2026-05-08', 2, '한문', 0, '이모티콘 사자성어와 Padlet 마인드맵', '이모티콘으로 사자성어를 표현하고 뜻이 통하는 말끼리 이었습니다.', '이 네 글자는 오늘 언제 쓸 수 있을까?', '뜻풀이를 자전에서 확인하기', '초록', 12, 2),
-  cls(7, '2026-05-08', 2, '체육', 0, '우리가 짜는 청소년체조 플래시몹', '모둠이 체조 순서를 다시 짜고 서로의 동작을 살펴 조언했습니다.', '어떤 순서가 몸에 무리가 없을까?', '영상으로 동작을 되돌려 보며 고치기', '빨강', 13, 3),
-  plc(2, '2026-06-12', '분과형 연구회 심화', '분과별 AI·에듀테크 수업 도구 만들기', '분과마다 수업에 쓸 도구를 직접 만들어 보고 서로 시연했습니다.', 49),
-  plc(3, '2026-07-10', '경남GPT 연계 운영', '경남GPT 계정 등록과 교무수첩 만들기', '전 교원이 경남GPT로 교무수첩을 만들고 업무에 쓰는 방법을 나눴습니다.', 49),
-  cls(8, '2026-09-11', 3, '영어', 1, 'Reading Aloud로 함께 분석하는 지문', '소리 내어 읽으며 끊어 읽기 단위를 찾고 모둠이 뜻을 맞추었습니다.', '어디에서 끊어 읽으면 뜻이 살아날까?', 'AI 번역과 우리 해석을 나란히 비교하기', '노랑', 8, 3),
-  cls(9, '2026-09-11', 3, '국어', 2, 'Snorkl로 하는 근거 중심 시 해석', '시 해석의 근거를 말과 그림으로 남기고 AI 피드백을 참고해 고쳤습니다.', '내 해석을 받쳐 주는 시어는 무엇일까?', 'AI 피드백 가운데 동의하지 않는 점 쓰기', '노랑', 9, 5),
-  cls(10, '2026-09-11', 3, '사회', 0, 'AI 경제기자와 함께 보는 환율', 'AI 기자에게 환율을 묻고, 답을 통계와 맞대어 기사를 고쳐 썼습니다.', 'AI 기자의 말을 그대로 실어도 될까?', '통계와 보도로 사실 확인하기', '노랑', 9, 5),
-  cls(11, '2026-09-11', 3, '과학', 0, 'Stellarium으로 떠나는 은하와 우주', '밤하늘 시뮬레이션으로 은하의 모양을 찾아 분류했습니다.', '우리는 은하 안에서 은하를 어떻게 알까?', 'AI 설명과 관측 화면 비교하기', '노랑', 8, 4),
-  cls(12, '2026-09-11', 3, '수학', 1, '디지털 퀴즈로 다지는 삼각비와 원', '문항마다 풀이 전략을 말로 설명하며 개념을 다졌습니다.', '어떤 변을 먼저 알아야 할까?', '계산기 값과 직접 구한 값 비교하기', '빨강', 7, 3),
-  cls(13, '2026-09-11', 3, '수학', 2, 'Desmos로 발견하는 정비례 그래프', '기울기를 직접 움직여 보며 그래프의 규칙을 말로 정리했습니다.', 'a가 커지면 직선은 어떻게 달라질까?', '예상한 그래프와 실제 그래프 겹쳐 보기', '빨강', 8, 5),
-  plc(4, '2026-10-30', '교과군 FEED100', '학부모 공개수업 성찰과 교과별 AI 활용 연구', '교과군별로 공개수업을 되돌아보고 다음 수업의 개선점을 정했습니다.', 46),
-  plc(5, '2026-11-13', 'FEED-forward AI 특강', '아이(AI) 미래를 여는 교육 1·2부', '외부 전문가 특강을 듣고 교과별 미래형 AI 수업을 구상했습니다.', 47),
-  plc(6, '2026-12-04', '연구동아리 시즌2', '부서·학년부 성찰과 차년도 과제 찾기', '11개 부서·학년부가 한 해를 돌아보고 2027학년도 과제를 정했습니다.', 51)
-];
-
-/* ── 2027 예정: 계획서 [붙임] 8개 대표 교과 수업 ───────────── */
-const next = (n, date, k, subject, t, topic, coreQuestion, verify) => ({
-  id: 'N' + n, kind: '수업나눔', eventTitle: `2027 제${k}회 수업나눔의 날`, subject, date, period: '7교시', teacherName: bySub(subject)[t], capacity: 25, topic,
-  desc: '2027 「AI 궤도 수업」 예정안입니다. 날짜와 교시는 시연용으로 정한 값입니다.', coreQuestion, verify, aiLight: '노랑', inner: 0, external: 0, status: '모집중'
-});
-const plan27 = [
-  next(1, '2027-05-14', 1, '국어', 3, '하늘에서 본 상평의 변화를 전하는 글쓰기', '상평의 변화를 누구에게 어떻게 전할까?', 'AI가 제시한 근거의 출처 교차 확인'),
-  next(2, '2027-05-14', 1, '수학', 3, '위성의 고도·시간 그래프와 삼각비', '위성은 왜 이 높이에 있을까?', 'AI 풀이와 직접 계산한 값 비교'),
-  next(3, '2027-05-14', 1, '한문', 1, '별자리와 절기에 담긴 한자 어휘', '옛사람은 별에 왜 이런 이름을 붙였을까?', 'AI 뜻풀이와 자전 비교'),
-  next(4, '2027-09-10', 2, '사회', 1, '상평산단과 우주항공 산업 기사 쓰기', '우주항공 산업은 상평의 일자리를 바꿀까?', '통계와 보도를 함께 놓고 사실 확인'),
-  next(5, '2027-09-10', 2, '과학', 1, '위성영상으로 읽는 지표면의 변화', '위성에서 본 땅은 왜 색이 다를까?', '모형 위성 측정값과 AI 설명 비교'),
-  next(6, '2027-09-10', 2, '영어', 2, '우주 탐사 영어 소개 카드', '우주 탐사를 세계 친구에게 어떻게 소개할까?', 'AI 번역의 어색한 표현 찾아 고치기'),
-  next(7, '2027-11-12', 3, '기술·가정', 1, '우주 생활의 불편을 푸는 발명', '우주에서는 무엇이 가장 불편할까?', 'AI 제안의 실현 가능성과 안전성 점검'),
-  next(8, '2027-11-12', 3, '체육', 1, '우주인 체력 훈련을 응용한 모둠 운동', '우주에서는 왜 근육이 약해질까?', 'AI 운동 계획이 우리 몸에 맞는지 점검')
-];
-
-/* ── 신청·출석: 행사마다 정한 교내 인원이 되도록 나눈다 ───────── */
-const ME = T[7].name;                       // 시연 교사: 최보람 자리(수학) — 아래에서 확인
-const apps = [];
-const addApp = (s, name, attended, at) => apps.push({ id: `A${apps.length + 1}`, scheduleId: s.id, teacherName: name, appliedAt: at + 'T00:20:00.000Z', attended });
-const minusDays = (d, n) => new Date(Date.parse(d) - n * 864e5).toISOString().slice(0, 10);
-[...new Set(events.map(e => e.date))].forEach(date => {
-  const list = events.filter(e => e.date === date);
-  const hosts = list.map(e => e.teacherName).filter(Boolean);
-  // 수업자는 신청 명단에 넣지 않는다. 참여 인원에는 yearStats가 한 명으로 더한다.
-  let pool = shuffle(T.map(t => t.name).filter(n => !hosts.includes(n)));
-  pool = [ME, ...pool.filter(n => n !== ME)];
-  list.forEach(s => {
-    let need = s.inner;
-    if (s.teacherName) need--;
-    for (let i = 0; i < need; i++) addApp(s, pool.shift(), true, minusDays(date, 3 + Math.floor(rnd() * 9)));
-  });
-});
-plan27.forEach((s, i) => shuffle(T.map(t => t.name).filter(n => n !== s.teacherName && n !== ME)).slice(0, [9, 7, 4, 6, 8, 5, 3, 4][i]).forEach(n => addApp(s, n, false, '2026-12-' + (15 + i))));
-
-/* ── 참관록 (이해·격려·도전) ───────────────────────────── */
-const R = {
-  C1: [['막힌 문장이 보이는 수업', '수업자는 읽기를 어려워하는 학생이 “모르겠다”고만 말하는 점이 고민이었다고 했습니다.', '세 번째 문단에 빨강을 표시한 학생이 짝에게 “여기서 누가 말한 거야?”라고 물었고, 짝이 앞 문단으로 돌아가 답을 찾아 주었습니다.', '제 과학 수업에서도 실험 안내문을 읽을 때 색으로 표시하게 해 보려고 합니다.'], ['색깔이 대화를 열었습니다', '이해도를 점수로 매기지 않고 스스로 표시하게 한 까닭을 들었습니다.', '노랑이 가장 많은 문단이 화면에 뜨자 학생들이 먼저 “저기 같이 읽어요”라고 말했습니다.', '표시한 뒤 이유를 한 줄로 쓰게 하면 어떤 변화가 있을지 함께 살펴보고 싶습니다.']],
-  C2: [['자물쇠보다 풀이가 남은 시간', '계산이 빠른 학생만 앞서가지 않도록 단서를 네 조각으로 나누었다고 했습니다.', '평소 말이 없던 학생이 마지막 단서를 쥐고 모둠에 식을 설명하던 장면이 기억에 남습니다.', '모둠 안에서 역할이 고르게 나뉘는 단서 구조를 영어 수업에도 적용해 보겠습니다.'], ['틀린 번호가 준 배움', '틀려도 다시 해 볼 수 있는 경험을 주고 싶었다는 의도를 들었습니다.', '자물쇠가 열리지 않자 학생들이 답을 바꾸는 대신 풀이 과정을 처음부터 되짚었습니다.', '되짚는 과정을 기록으로 남겨 평가와 잇는 방법을 고민해 보겠습니다.']],
-  C3: [['숫자에서 문장으로', '문학을 느낌으로만 말하는 학생에게 근거를 찾는 길을 보여 주고 싶었다고 했습니다.', '“많이 나왔다고 중요한 건 아닌 것 같아요”라는 학생의 말에 모둠이 본문을 다시 펼쳤습니다.', '사회 시간의 신문 기사 읽기에도 낱말 빈도를 먼저 살펴보게 하려고 합니다.'], ['데이터로 질문을 만든 시간', '도구 사용보다 질문 만들기에 시간을 더 두었다는 설명이 와닿았습니다.', '한 학생이 연관어 그림에서 ‘비’와 ‘개울’이 이어진 까닭을 스스로 물었습니다.', '학생이 만든 질문을 다음 차시의 출발점으로 삼는 방법을 배웠습니다.']],
-  C4: [['불편을 오래 바라보기', '해결책을 서두르지 않고 문제를 충분히 살피게 하는 것이 고민이었다고 했습니다.', '학생이 할머니의 약통을 떠올리며 “글씨가 작은 게 진짜 문제”라고 말한 순간이 좋았습니다.', '미술 디자인 단원과 함께 엮는 수업을 이야기해 보고 싶습니다.'], ['그림으로 생각하기', '글보다 그림이 편한 학생을 위해 설계도를 먼저 그리게 했다고 들었습니다.', '서로의 그림에 붙임쪽지로 질문을 남기며 설계가 구체적으로 바뀌었습니다.', '질문 붙임쪽지를 제 수업의 모둠 발표에도 써 보겠습니다.']],
-  C5: [['응답 막대가 만든 질문', '맞힌 개수보다 헷갈린 까닭을 듣고 싶었다는 의도를 이해했습니다.', '두 보기가 비슷하게 갈리자 학생들이 서로 근거 문장을 읽어 주었습니다.', '정답을 알려 주기 전에 1분 동안 이유를 나누는 시간을 넣어 보겠습니다.']],
-  C6: [['네 글자가 오늘의 말이 되다', '한자를 외우는 부담을 줄이고 뜻부터 만나게 하려 했다고 들었습니다.', '이모티콘만 보고 뜻을 맞힌 모둠이 왜 그렇게 읽었는지 차분히 설명했습니다.', '국어 관용 표현 단원과 이어지는 활동을 함께 만들어 보고 싶습니다.']],
-  C7: [['학생이 이끈 체육관', '교사의 시범을 줄이고 학생이 순서를 정하게 하는 일이 걱정이었다고 했습니다.', '동작이 어려운 친구를 위해 모둠이 순서를 바꾸고 다시 연습하던 장면이 인상 깊었습니다.', '학생이 스스로 기준을 정하는 활동을 제 수업에도 넣어 보겠습니다.']],
-  C8: [['소리로 찾은 의미', '눈으로만 읽고 지나가는 습관을 바꾸고 싶었다는 고민을 들었습니다.', '끊어 읽는 곳이 달라지자 뜻이 달라진다는 것을 학생이 먼저 알아챘습니다.', '국어 시 낭송과 묶어 두 언어의 호흡을 비교해 보고 싶습니다.'], ['번역기와 나란히 앉기', 'AI 번역을 막기보다 비교할 자료로 쓰려 했다는 설명이 좋았습니다.', '학생들이 번역 결과에서 어색한 주어를 찾아 스스로 고쳐 읽었습니다.', 'AI의 답을 비교 자료로 쓰는 활동을 한문 풀이에도 해 보겠습니다.']],
-  C9: [['AI에게 반대해 보기', 'AI의 피드백을 정답처럼 받아들이는 모습을 바꾸고 싶었다고 했습니다.', '“AI는 이별이라고 했는데 저는 기다림 같아요”라며 시어를 짚은 학생이 있었습니다.', '피드백에 동의하지 않는 이유를 쓰는 칸을 수행평가에 넣어 보려고 합니다.'], ['말로 남긴 해석', '글쓰기를 힘들어하는 학생도 해석을 드러내게 하려 했다는 점을 이해했습니다.', '화면에 선을 그으며 말하던 학생이 녹음을 다시 듣고 근거를 하나 더 보탰습니다.', '과학 실험 결과를 말로 설명해 남기는 활동으로 이어 가겠습니다.']],
-  C10: [['기자를 의심하는 독자', 'AI를 쓰는 수업이면서 AI를 의심하는 수업이기를 바랐다고 했습니다.', '환율 수치의 날짜가 다르다는 것을 찾은 모둠이 기사 첫 문장을 고쳐 썼습니다.', '자료의 날짜를 먼저 확인하는 약속을 우리 교과에도 세워 보겠습니다.'], ['질문이 기사를 바꾸다', '좋은 답보다 좋은 질문을 경험하게 하고 싶었다는 의도를 들었습니다.', '“여행 가는 사람 말고 수출하는 공장은요?”라는 질문에 기사 방향이 바뀌었습니다.', '한 주제를 여러 처지에서 묻게 하는 질문 카드를 함께 만들고 싶습니다.']],
-  C11: [['교실에 뜬 밤하늘', '직접 볼 수 없는 것을 어떻게 믿게 할지 고민했다고 들었습니다.', '학생들이 불을 끈 교실에서 은하수 방향을 손으로 가리키며 위치를 맞추었습니다.', '사회 지도 수업에서도 축척을 몸으로 느끼는 활동을 해 보려고 합니다.'], ['분류보다 이유', '은하 이름을 외우기보다 나눈 기준을 말하게 하려 했다고 했습니다.', '모둠마다 다른 기준으로 나눈 결과를 칠판에 붙여 놓고 서로 물었습니다.', '정답 분류표를 보여 주기 전에 학생 기준을 먼저 모아 보겠습니다.']],
-  C12: [['풀이를 말하는 수학', '답만 고르는 퀴즈가 되지 않게 하는 것이 고민이었다고 했습니다.', '학생이 보조선을 어디에 그을지 친구에게 말로 안내하던 장면이 좋았습니다.', '문항 뒤에 “어떻게 알았나요?”를 붙이는 방법을 써 보겠습니다.']],
-  C13: [['움직이며 찾은 규칙', '공식을 먼저 알려 주지 않고 기다리는 일이 어려웠다고 했습니다.', '기울기를 음수로 넘긴 학생이 “뒤집혔다!”고 외치자 옆 모둠도 따라 해 보았습니다.', '먼저 예상하고 확인하는 순서를 과학 실험에도 넣어 보겠습니다.'], ['예상과 다를 때', '틀린 예상을 부끄러워하지 않는 분위기를 만들고 싶었다고 들었습니다.', '예상 그래프와 실제 그래프가 어긋난 지점에서 모둠의 이야기가 가장 길어졌습니다.', '어긋난 지점을 사진으로 남겨 성찰 자료로 쓰면 좋겠습니다.']]
-};
-const reports = [];
-for (const [sid, list] of Object.entries(R)) {
-  const s = events.find(e => e.id === sid);
-  const att = apps.filter(a => a.scheduleId === sid && a.teacherName !== s.teacherName).map(a => a.teacherName);
-  const order = att.includes(ME) && sid !== 'C8' ? [ME, ...att.filter(n => n !== ME)] : att.filter(n => n !== ME); // C8은 시연 교사가 직접 써 보도록 비워 둔다
-  list.forEach((r, i) => reports.push({ id: 'R' + (reports.length + 1), scheduleId: sid, teacherName: order[i], title: r[0], understand: r[1], encourage: r[2], challenge: r[3], content: '', fileName: '', fileUrl: '', createdAt: `${s.date}T0${8 + i % 2}:${20 + i * 7}:00.000Z` }));
+const mix = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const mapFile = at('이전판/가명표.json');
+if (!existsSync(mapFile)) {
+  const g = mix(given); need(g.length >= real.length, '가명이 모자람');
+  writeFileSync(mapFile, JSON.stringify(Object.fromEntries(real.map((t, i) => [t.name, family[randomInt(family.length)] + g[i]])), null, 1));
 }
+const alias = JSON.parse(readFileSync(mapFile, 'utf8'));
+need(real.every(t => alias[t.name]) && new Set(Object.values(alias)).size === real.length && !real.some(t => Object.values(alias).some(a => a === t.name || a.slice(1) === t.name.slice(1))), '가명표 확인 필요');
+const ADMIN = '운영 담당자';
+const who = n => n === '관리자' ? ADMIN : alias[n] || need(0, '명단에 없는 이름');
+const mask = s => real.reduce((t, r) => t.split(r.name).join(alias[r.name]), String(s || '')).replace(/https?:\/\/\S+/g, '(링크 생략)').replace(/"[^"]+"\s*수록/g, '문학 수업 글 수록 (글 제목 생략)').trim();
+const stamp = s => { const m = s.match(/(\d{4})-(\d\d)-(\d\d) (\d+):(\d\d):(\d\d)/); return new Date(Date.UTC(m[1], m[2] - 1, m[3], m[4] - 9, m[5], m[6])).toISOString(); };
+const day = s => s.slice(0, 10) + 'T00:00:00.000Z'; // 신청은 날짜까지만 옮긴다
 
-/* ── 공유마당 ─────────────────────────────────────────── */
-const byName = i => T[i].name;
-const I = [
-  [0, '읽기 트래커, 문단마다 색 하나씩', '문단 옆 네모 칸에 초록·노랑·빨강을 칠하게 합니다. 빨강이 많은 문단부터 모둠이 함께 읽으면 설명할 곳이 분명해집니다. 종이로도 할 수 있습니다.', '국어,독서,형성평가', '2026-04-13'],
-  [7, 'QR 방탈출, 단서는 네 조각으로', '한 문제를 네 조각으로 나누어 모둠원이 하나씩 갖게 했습니다. 혼자서는 풀 수 없어 자연스럽게 설명이 오갑니다. 준비 시간은 40분쯤 걸립니다.', '수학,방탈출,협력학습', '2026-04-15'],
-  [1, '낱말 빈도표로 여는 소설 첫 시간', '본문을 읽기 전에 빈도표를 먼저 보여 주고 어떤 이야기일지 짐작하게 합니다. 읽은 뒤에는 짐작과 실제를 견주어 봅니다.', '국어,텍스트마이닝,질문', '2026-04-20'],
-  [16, 'Kahoot 뒤 1분, 이유 나누기', '정답을 보여 주기 전에 1분 동안 옆 사람과 고른 이유를 나눕니다. 그런 다음 같은 문항을 다시 풀면 바뀐 생각이 보입니다.', '영어,형성평가', '2026-05-12'],
-  [34, '불편 수집 일지', '일주일 동안 생활 속 불편을 세 가지씩 적게 했습니다. 발명 단원의 출발점이 풍성해지고 소재가 겹치지 않습니다.', '기술가정,발명,프로젝트', '2026-05-15'],
-  [40, '노래 가사에서 찾는 비유', '학생이 고른 노래의 한 소절에서 비유를 찾아 음악의 분위기와 이어 봅니다. 국어 비유 단원과 함께 하면 좋습니다.', '음악,국어,융합', '2026-06-02'],
-  [23, '마크다운 한 장으로 활동지까지', '수업 흐름을 마크다운으로 한 번만 쓰고, 발표 자료와 활동지로 나누어 만듭니다. 고칠 때 한 곳만 고치면 됩니다.', '업무경감,마크다운', '2026-06-16'],
-  [46, '질문·AI 기록장 양식', '내가 한 질문, AI의 답, 확인한 방법, 고친 점을 네 칸에 적습니다. AI를 쓴 과정이 남아 과정중심평가에 쓸 수 있습니다.', 'AI리터러시,기록,평가', '2026-06-22'],
-  [25, '별자리 앱으로 만드는 관측 일지', '집에서 같은 시각에 사흘 동안 하늘을 보고 위치를 표시합니다. 날씨가 흐리면 시뮬레이션 화면으로 대신합니다.', '과학,관측', '2026-09-14'],
-  [20, '환율 기사, 날짜부터 확인하기', 'AI가 준 수치에는 날짜가 빠질 때가 많습니다. 언제의 값인지, 어디에서 나온 값인지 두 칸을 먼저 채우게 했습니다.', '사회,AI검증,기사쓰기', '2026-09-16'],
-  [7, '기울기 예상 카드', '그래프를 그리기 전에 손으로 예상 선을 긋고, 화면의 그래프와 겹쳐 봅니다. 어긋난 까닭을 말로 정리하면 개념이 오래 남습니다.', '수학,Desmos,질문', '2026-09-18'],
-  [2, 'AI 의견에 반대하는 칸', 'AI 피드백을 받은 뒤 동의하지 않는 점 한 가지와 이유를 꼭 쓰게 합니다. 자기 해석을 지키는 힘이 자랍니다.', '국어,AI검증,시', '2026-09-21'],
-  [44, '과제마다 붙이는 AI 신호등', '초록은 자유롭게, 노랑은 과정과 출처를 적고, 빨강은 스스로 해결합니다. 안내문 오른쪽 위에 붙이니 학생 질문이 줄었습니다.', 'AI활용기준,수행평가', '2026-10-12'],
-  [27, '위성영상 색 읽기 연습', '같은 지역의 여름과 겨울 영상을 나란히 놓고 색이 다른 곳을 찾습니다. 2027학년도 우주항공 수업의 맛보기로 해 보았습니다.', '과학,위성영상,우주항공', '2026-11-20'],
-  [7, '틀린 풀이 전시회', '틀린 풀이를 이름 없이 붙여 놓고 어디서 달라졌는지 함께 찾습니다. 학생이 틀린 것을 숨기지 않게 되었습니다.', '수학,오답,성찰', '2026-12-08']
-];
-const ideas = I.map((d, i) => ({ id: 'D' + (i + 1), teacherName: byName(d[0]), title: d[1], content: d[2], tags: d[3], fileName: '', fileUrl: '', createdAt: d[4] + 'T05:30:00.000Z' }));
-const likes = [];
-ideas.forEach((d, i) => shuffle(T.map(t => t.name).filter(n => n !== d.teacherName)).slice(0, [14, 17, 9, 11, 7, 6, 15, 21, 8, 12, 13, 16, 24, 10, 5][i]).forEach(n => likes.push({ id: 'L' + (likes.length + 1), ideaId: d.id, teacherName: n, createdAt: d.createdAt })));
-const C = [
-  [1, 12, '신문 읽기 활동에 바로 써 봤습니다. 빨강이 몰린 문단이 저도 어려운 문단이더라고요.'], [1, 29, '저학년 학급은 두 가지 색만 써도 충분했습니다.'],
-  [2, 15, '단서를 네 조각으로 나누는 방법, 영어 지문에도 잘 맞겠어요.'], [2, 24, '자물쇠 대신 봉투를 써도 될까요?'], [2, 7, '네, 봉투에 번호를 적어 두면 준비가 더 쉽습니다.'],
-  [3, 21, '사회 교과서 본문으로도 해 보고 싶습니다.'], [4, 9, '이유를 나누고 다시 풀게 하니 분위기가 훨씬 차분해졌습니다.'],
-  [5, 42, '미술 디자인 단원과 같이 해 보면 어떨까요?'], [7, 3, '활동지 양식도 함께 나눠 주시면 고맙겠습니다.'], [7, 37, '학기말에 정말 도움이 됐습니다.'],
-  [8, 0, '국어 글쓰기 과정 평가에 이 네 칸을 그대로 쓰고 있습니다.'], [8, 17, '확인한 방법 칸이 특히 좋습니다.'], [8, 7, '수학 풀이 검산에도 써 보겠습니다.'],
-  [10, 1, '날짜 확인 약속, 우리 학년 공통으로 정하면 좋겠습니다.'], [11, 26, '과학 그래프 단원에서 써 봤는데 반응이 좋았어요.'],
-  [12, 19, '반대하는 이유를 쓰게 하니 글이 길어졌습니다.'], [13, 5, '모든 교과가 같은 색을 쓰면 학생이 덜 헷갈리겠어요.'], [13, 30, '안내문 양식에 넣어 두겠습니다.'], [13, 7, '색만 보지 않도록 글자도 함께 적으면 좋겠습니다.'],
-  [14, 10, '수학 함수 수업과 이어 보고 싶습니다.'], [15, 14, '영작 수업에서도 해 보겠습니다.'], [6, 6, '다음 비유 단원 때 같이 수업해요.']
-];
-const comments = C.map((c, i) => ({ id: 'M' + (i + 1), ideaId: 'D' + c[0], teacherName: byName(c[1]), content: c[2], createdAt: new Date(Date.parse(ideas[c[0] - 1].createdAt) + (i % 5 + 1) * 36e5 * 7).toISOString() }));
+/* ── 일정 ──────────────────────────────────────────────── */
+const groups = [
+  ['G1', '호랑이 선생님', '🐯', '게이미피케이션+에듀테크 연구회', '게이미피케이션, ‘팀3’ 협력 보드게임, 장애 인식개선 학습지', '패들렛 과정중심평가 실습, 웨일스페이스·투닝·챗GPT 활용'],
+  ['G2', '퀴즈로 푸는 수업', '❓', '퀴즈앤, 아이톡톡 풀리수학 등', '퀴즈앤, 아이톡톡 풀리수학 등 학생 참여형 형성평가 도구', '라포라포 활용 숨겨진 QR코드 방탈출 게이미피케이션 수업'],
+  ['G3', '노션으로 여는 수업', '📒', '노션 등 에듀테크로 푸는 수업/업무경감', '노션 기반 수업계획서·교무수첩 관리로 업무 경감 사례 공유', '마크다운 한 문서로 수업 PPT와 활동지 동시 제작, 담임 반복업무 자동화'],
+  ['G4', '아이에답(AIEDAP)', '🤖', 'AI 융합 교육 연구', 'AI 융합교육, Distant Reading, 바이브코딩·MCP 개념', '바이브코딩 프롬프톤, AI Studio·Antigravity로 과정중심 글쓰기 챗봇 웹앱 제작']
+].map(([id, name, icon, theme, explore, deepen]) => ({ id, name, icon, theme, explore, deepen }));
 
-/* ── 배점·등급 (기존 앱 값 + 전학공출석점수) ────────────────── */
+// 성과 발표의 날짜별 공식 집계: [활동 이름, 교내, 외부]
+const DAY = {
+  '2026-03-13': ['분과형 연구회 출범', 50, 0], '2026-04-09': ['제1회 수업나눔의 날', 45, 0], '2026-05-08': ['제2회 수업나눔의 날', 50, 9],
+  '2026-06-12': ['분과형 연구회 심화', 49, 0], '2026-07-10': ['경남GPT 연계 운영', 49, 0], '2026-09-11': ['제3회 수업나눔의 날', 49, 25],
+  '2026-10-30': ['교과군 FEED100', 46, 0], '2026-11-13': ['FEED-forward AI 특강', 47, 0], '2026-12-04': ['연구동아리 시즌2', 51, 0]
+};
+const base = (id, date, kind, x) => ({ id, kind, eventTitle: DAY[date][0], subject: '전 교과', date, period: '', capacity: 0, topic: '', desc: '', teacherName: '', coreQuestion: '', verify: '', aiLight: '', external: 0, dayCount: DAY[date][1], dayOuter: DAY[date][2], status: '마감', planFileName: '', planFileUrl: '', createdByAdmin: true, createdAt: date + 'T00:00:00.000Z', ...x });
+// 구버전 일정 번호 → 성과 발표에 적힌 수업 소재와 설명
+const TOPIC = {
+  5: ['자체 웹앱 ‘읽기 트래커’ 독서 신호등', '자체 제작 웹앱으로 독서 이해 상태를 실시간 시각화하고 메타인지 피드백'],
+  6: ['방탈출·QR 퀴즈 게임 기반 학습'], 7: ['텍스트마이닝으로 분석하는 문학', '아이북·워드클라우드·텍스트마이닝으로 문학을 데이터 기반으로 해석'],
+  8: ['학생 주도 청소년체조 플래시몹'], 9: ['이모티콘 사자성어 · Padlet 마인드맵'], 10: ['Kahoot 실시간 이해도 시각화'], 11: ['생활 속 불편함에서 출발한 발명']
+};
+const dateOf = s => { if (/^\d{4}-/.test(s)) return s; const d = new Date(s + ' 2026 UTC'); need(!isNaN(d), '날짜 ' + s); return d.toISOString().slice(0, 10); };
+const subjOf = n => real.find(t => t.name === n).subject;
+const fromOld = body('수업나눔일정').map(r => {
+  const n = +r[0], date = dateOf(r[2]), x = { period: r[3].replace('교시교시', '교시'), teacherName: who(r[4]), capacity: +r[6], createdAt: stamp(r[9]) };
+  const g = groups.find(g => r[1].replace(/\s/g, '').includes(g.name.replace(/\s/g, '')));
+  if (g) return base('S' + n, date, '전학공', { ...x, topic: g.name, desc: `${g.name}: ${r[5].replace(/^\([^)]*\)\s*/, '')} (${/3,6월/.test(r[1]) ? '3·6월' : '7·10월'} 동아리)` });
+  const m = r[5].match(/^([^(]+)\((.+)\)$/), more = r[5].startsWith('체육관') ? '체육관, 1학년 6반. 등록 주제: 건강활동-청소년체조' : m ? `${m[1]}. 등록 주제: ${m[2]}` : r[5];
+  return base('S' + n, date, '수업나눔', { ...x, subject: subjOf(r[4]), topic: TOPIC[n][0], desc: (TOPIC[n][1] ? TOPIC[n][1] + '\n' : '') + more });
+});
+// 구버전 시트에 없고 성과 발표에만 있는 활동. 수업자와 신청자는 기록이 없어 비워 둔다.
+const extra = [
+  base('E1', '2026-03-13', '전학공', { topic: '분과형 연구회 출범', desc: '전 교원이 4개 주제 분과 가운데 하나를 자율 선택' }),
+  ...[['영어', 'Reading Aloud 협력 지문 분석'], ['국어', 'AI 피드백 Snorkl 근거 중심 시 해석', '3학년. AI 피드백으로 개별 해석의 근거를 시각화하고 다양한 관점을 비교 감상'], ['사회', 'AI 경제기자와 함께 보는 환율', '3학년. AI와 대화하며 환율을 탐구하고, AI 정보의 신뢰도를 비판적으로 성찰'],
+    ['과학', 'Stellarium 은하와 우주 탐구'], ['수학', '디지털 퀴즈 · 삼각비와 원'], ['수학', 'Desmos로 정비례 그래프 발견', '1학년. 그래프를 직접 관찰·조작하며 수학적 원리를 스스로 발견']]
+    .map(([subject, topic, desc = ''], i) => base('E' + (i + 2), '2026-09-11', '수업나눔', { subject, topic, desc, period: '7교시' })),
+  base('E8', '2026-10-30', '전학공', { topic: '교과군 FEED100', desc: '학부모 공개수업 성찰, 교과별 AI·디지털 연구' }),
+  base('E9', '2026-11-13', '전학공', { topic: 'FEED-forward AI 특강', desc: '외부 전문가 특강 ‘아이(AI) 미래를 여는 교육’ 1·2부' }),
+  base('E10', '2026-12-04', '전학공', { topic: '연구동아리 시즌2', desc: '11개 부서·학년부 성찰, 차년도 과제 도출' })
+];
+const schedules = [...fromOld, ...extra].sort((a, b) => a.date.localeCompare(b.date));
+
+/* ── 신청·출석 (같은 사람이 같은 일정에 두 번 있으면 한 번만) ─────── */
+const seen = new Set(), dup = [], applications = [];
+body('참관신청').forEach(r => {
+  const k = r[1] + '|' + r[2]; if (seen.has(k)) return dup.push(r[0]); seen.add(k);
+  need(fromOld.some(s => s.id === 'S' + r[1]), '없는 일정 ' + r[1]);
+  applications.push({ id: 'A' + (applications.length + 1), scheduleId: 'S' + r[1], teacherName: who(r[2]), appliedAt: day(r[3]), attended: r[5] === '출석' });
+});
+
+/* ── 분과: 가장 최근 동아리 신청(7월) → 없으면 출석한 6월 동아리 → 없으면 비움 ── */
+const gid = {}; fromOld.filter(s => s.kind === '전학공').forEach(s => gid[s.id] = groups.find(g => g.name === s.topic).id);
+const groupOf = n => {
+  const lead = [...fromOld].reverse().find(s => gid[s.id] && s.teacherName === n), mine = applications.filter(a => a.teacherName === n && gid[a.scheduleId]);
+  const a = mine.find(a => +a.scheduleId.slice(1) >= 12) || mine.find(a => a.attended);
+  return lead ? gid[lead.id] : a ? gid[a.scheduleId] : '';
+};
+// 한 명뿐인 교과는 누구인지 드러나므로 '기타 교과'로 묶는다
+const cnt = {}; real.forEach(t => cnt[t.subject] = (cnt[t.subject] || 0) + 1);
+const teachers = real.map(t => ({ name: who(t.name), subject: !t.subject ? '' : cnt[t.subject] === 1 ? '기타 교과' : t.subject, groupId: groupOf(who(t.name)), status: '승인' })).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+
+/* ── 참관록·공유마당 (첨부 파일과 링크는 옮기지 않는다) ─────────── */
+const reports = body('참관록').map(r => ({ id: 'R' + r[0], scheduleId: 'S' + r[1], teacherName: who(r[2]), title: mask(r[3]), content: mask(r[4]), understand: '', encourage: '', challenge: '', fileName: '', fileUrl: '', createdAt: stamp(r[7]) }));
+const ideas = body('수업아이디어').map(r => ({ id: 'D' + r[0], teacherName: who(r[3]), title: mask(r[1]), content: mask(r[2]), tags: mask(r[4]), fileName: '', fileUrl: '', createdAt: stamp(r[9]) }));
+const comments = body('댓글').map(r => ({ id: 'M' + r[0], ideaId: 'D' + r[1], teacherName: who(r[2]), content: mask(r[3]), createdAt: stamp(r[4]) }));
+// 글보다 먼저 눌린 좋아요는 지워진 옛 글의 것이라 뺀다
+const likes = body('좋아요').filter(r => stamp(r[2]) >= ideas.find(d => d.id === 'D' + r[0]).createdAt).map((r, i) => ({ id: 'L' + (i + 1), ideaId: 'D' + r[0], teacherName: who(r[1]), createdAt: stamp(r[2]) }));
+
+/* ── 배점·등급 ─────────────────────────────────────────── */
+const P = Object.fromEntries(tab('설정').slice(1).map(r => [r[0], +r[1]]));
 const settings = [
-  ['수업나눔점수', 10, '수업을 열고 나눌 때'], ['참관신청점수', 2, '수업 참관을 신청할 때'], ['참관출석점수', 5, '수업 참관 출석이 확인될 때'], ['전학공출석점수', 2, '분과·연수 모임에 출석할 때'],
-  ['참관록점수', 5, '참관록을 쓸 때'], ['아이디어점수', 8, '공유마당에 아이디어를 나눌 때'], ['댓글점수', 1, '댓글을 쓸 때']
+  ['수업나눔점수', P['수업나눔점수'], '수업을 열고 나눌 때'], ['참관신청점수', 5, '수업 참관을 신청할 때'], ['참관출석점수', 0, '수업 참관 출석이 확인될 때'], ['전학공출석점수', 5, '분과·연수 모임에 출석할 때'],
+  ['참관록점수', P['참관록점수'], '참관록을 쓸 때'], ['아이디어점수', P['아이디어등록점수'], '공유마당에 아이디어를 나눌 때'], ['댓글점수', P['댓글점수'], '댓글을 쓸 때']
 ].map(([key, score, desc]) => ({ key, score, desc }));
-const levels = [
-  [1, '새싹교사', '🌱', 0, '#5b8c3a', '전학공의 첫 발걸음'], [2, '탐구교사', '🌿', 15, '#1f7a55', '수업 나눔에 꾸준히 참여하는 교사'],
-  [3, '열정교사', '⭐', 40, '#b07a12', '실천과 성장을 이어 가는 교사'], [4, '나눔리더', '🔥', 60, '#c2562c', '수업 경험을 나누는 교사'], [5, '수업마스터', '👑', 90, '#6a4fb3', '학습공동체를 이끄는 교사']
-].map(([level, name, icon, minScore, color, desc]) => ({ level, name, icon, minScore, color, desc }));
+const levels = body('레벨등급').map(r => ({ level: +r[0], name: r[1], icon: r[3], minScore: +r[2], color: r[4], desc: r[5] }));
 
-/* ── 2027 성과 지표와 설문 (계획서·성과 발표의 값) ──────────── */
+/* ── 성과 지표·설문·2027 예정 수업 ───────────────────────── */
 const goals = [
   ['성과지표', '교원 연수·연구', '전 교원 연수 4회 (회당 1~2교시)', '2시간 연수 4회, 회당 참여율 80% 이상', '등록부·이수 현황', ''],
   ['성과지표', '우주항공 융합 수업', '2026 데이터 프로젝트 4종', '8개 교과 수업·평가안 8종', '수업안·평가 결과물', 'plans'],
@@ -173,21 +124,28 @@ const goals = [
   ['설문', '사후협의회 만족', '100', '', '5점 76.2%, 4점 23.8%', ''],
   ['설문', '참관 인원 적절', '85.7', '', '4~6개 교실 동시 공개 (18/21명)', ''],
   ['설문', '교실별 소그룹 협의 유지', '85.7', '', '18/21명', ''],
-  ['설문', '현행 시간 운영 지지', '61.9', '', '7교시 나눔 + 8교시 협의 (13/21명)', '']
-].map(([type, label, base, target, check, auto], i) => ({ id: 'K' + (i + 1), type, label, base, target, check, auto }));
+  ['설문', '현행 시간 운영 지지', '61.9', '', '7교시 나눔 + 8교시 협의 (13/21명)', ''],
+  // 예정수업: label=교과, base=수업, target=핵심 질문, check=검증 활동
+  ['예정수업', '국어', '하늘에서 본 상평의 변화를 설명하고 개선을 제안하는 글쓰기', '상평의 변화를 누구에게 어떻게 전할까?', 'AI가 제시한 근거의 출처 교차 확인', ''],
+  ['예정수업', '수학', '위성의 고도·시간 그래프 해석, 삼각비로 높이와 거리 구하기', '위성은 왜 이 높이에 있을까?', 'AI 풀이와 직접 계산한 값 비교', ''],
+  ['예정수업', '사회', '상평산단의 변화와 지역 우주항공 산업을 다루는 기사 쓰기', '우주항공 산업은 상평의 일자리를 바꿀까?', '통계와 보도를 함께 놓고 사실 확인', ''],
+  ['예정수업', '과학', '별 관측과 위성영상으로 지표면의 변화 읽기', '위성에서 본 땅은 왜 색이 다를까?', '모형 위성 측정값과 AI 설명 비교', ''],
+  ['예정수업', '영어', '우주 탐사 지문을 읽고 영어 소개 카드 만들기', '우주 탐사를 세계 친구에게 어떻게 소개할까?', 'AI 번역의 어색한 표현 찾아 고치기', ''],
+  ['예정수업', '기술·가정', '우주 생활의 불편을 해결하는 발명 아이디어 설계', '우주에서는 무엇이 가장 불편할까?', 'AI 제안의 실현 가능성과 안전성 점검', ''],
+  ['예정수업', '한문', '별자리와 절기에 담긴 한자 어휘 탐구', '옛사람은 별에 왜 이런 이름을 붙였을까?', 'AI 뜻풀이와 자전 비교', ''],
+  ['예정수업', '체육', '우주인의 체력 훈련을 응용한 모둠 운동 설계', '우주에서는 왜 근육이 약해질까?', 'AI 운동 계획이 우리 몸에 맞는지 점검', '']
+].map(([type, label, b, target, check, auto], i) => ({ id: 'K' + (i + 1), type, label, base: b, target, check, auto }));
 
 /* ── 묶고 검산 ─────────────────────────────────────────── */
-const schedules = [...events, ...plan27].map(({ inner, ...s }) => ({
-  subject: '', capacity: 0, teacherName: '', coreQuestion: '', verify: '', aiLight: '', external: 0, status: '마감', planFileName: '', planFileUrl: '', createdByAdmin: s.kind === '전학공', createdAt: minusDays(s.date > '2027' ? '2026-12-20' : s.date, 21) + 'T01:00:00.000Z', ...s
-}));
-const seed = { version: '2026-12-30.1', inst: { code: 'DEMO', name: '삼현여자중학교' }, demo: { teacher: ME, admin: '운영 담당자' }, teachers: T, groups, schedules, applications: apps, reports, ideas, likes, comments, settings, levels, goals };
-
-const y = Logic.yearStats(seed, 2026), want = [50, 45, 59, 49, 49, 74, 46, 47, 51];
-if (y.rows.map(r => r.total).join() !== want.join()) throw Error('활동별 인원 불일치: ' + y.rows.map(r => r.date + '=' + r.total));
-if (y.total !== 470 || y.classes !== 13 || y.outer !== 34 || y.subjects.length !== 8) throw Error('합계 불일치 ' + JSON.stringify([y.total, y.classes, y.outer, y.subjects.length]));
-if (apps.some(a => !a.teacherName) || reports.some(r => !r.teacherName)) throw Error('이름 빠짐');
-const rank = Logic.scores(seed), dist = {};
-rank.forEach(r => dist[r.level.cur.name] = (dist[r.level.cur.name] || 0) + 1);
-const js = JSON.stringify(seed);
-writeFileSync(new URL('../data/seed.json', import.meta.url), js);
-console.log({ size: js.length, apps: apps.length, reports: reports.length, likes: likes.length, me: ME, meSub: T[7].subject, meRank: rank.find(r => r.name === ME), dist, names: T.map(t => t.name + t.subject).join(' ') });
+const seed = { version: '2026-12-30.2', inst: { code: 'DEMO', name: '삼현여자중학교' }, demo: { teacher: reports[0].teacherName, admin: ADMIN }, teachers, groups, schedules, applications, reports, ideas, likes, comments, settings, levels, goals };
+const js = JSON.stringify(seed), y = Logic.yearStats(seed, 2026);
+need(y.rows.map(r => r.total).join() === '50,45,59,49,49,74,46,47,51', '활동별 인원 ' + y.rows.map(r => r.total));
+need(y.total === 470 && y.classes === 13 && y.outer === 34 && y.subjects.length === 8, '합계 ' + JSON.stringify([y.total, y.classes, y.outer, y.subjects]));
+need(settings.every(s => Number.isInteger(s.score)) && levels.every(l => Number.isInteger(l.minScore)), '배점·등급');
+need(teachers.length === 51 && applications.length + dup.length === body('참관신청').length, '행 수');
+real.forEach(t => need(!js.includes(t.name), '실명이 남아 있음'));
+need(!/https?:|@/.test(js), '링크나 메일이 남아 있음');
+writeFileSync(at('data/seed.json'), js);
+const rank = Logic.scores(seed), lv = {}; rank.forEach(r => lv[r.level.cur.name] = (lv[r.level.cur.name] || 0) + 1);
+console.log({ size: js.length, 일정: schedules.length, 신청: applications.length, 중복제외: dup, 출석: applications.filter(a => a.attended).length, 참관록: reports.length, 아이디어: ideas.length, 댓글: comments.length, 좋아요: likes.length, 분과: groups.map(g => g.name + teachers.filter(t => t.groupId === g.id).length), 분과없음: teachers.filter(t => !t.groupId).length, lv, top: rank.slice(0, 6).map(r => r.total) });
+console.log(ideas, comments.map(c => c.content), schedules.filter(s => s.id[0] === 'S').map(s => [s.id, s.date, s.subject, s.topic, s.desc]));

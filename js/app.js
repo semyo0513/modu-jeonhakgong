@@ -146,7 +146,7 @@
         h('p', null, '참관 신청과 출석, 이해·격려·도전 참관록, 한 해 성과 정리까지 한곳에서 합니다.'),
         h('div', { class: 'skyline', role: 'img', 'aria-label': '2026년 활동 9회의 참여 인원. 모두 ' + y.total + '명' }, y.rows.map(function (r) { return h('i', { style: 'height:' + r.total / max * 100 + '%' }, r.outer ? h('b', { style: 'height:' + r.outer / r.total * 100 + '%' }) : null); })),
         h('div', { class: 'row' }, btn('교사로 둘러보기', 'main', function () { demo('teacher'); }), btn('관리자로 둘러보기', 'ghost', function () { demo('admin'); })),
-        h('p', { class: 'note' }, '로그인 없이 바로 볼 수 있는 시연용 화면입니다. 교사 이름과 글은 모두 가상입니다.')),
+        h('p', { class: 'note' }, '로그인 없이 바로 볼 수 있는 시연용 화면입니다. 삼현여자중학교의 2026년 실제 기록이며, 교사 이름은 가명입니다.')),
       h('section', { class: 'land-r' },
         h('div', { class: 'seg', style: 'margin-bottom:20px;width:max-content' }, [['login', '로그인'], ['join', '교사 가입'], ['inst', '학교 등록']].map(function (t) { return h('button', { type: 'button', 'aria-pressed': String(t[0] === tab), onclick: function () { landing(t[0]); } }, t[1]); })),
         forms[tab](),
@@ -188,13 +188,20 @@
         h('div', { class: 'foot' }, h('div', { class: 'who' }, h('b', null, S.me.name + (S.me.admin ? '' : ' 선생님')), S.me.admin ? '관리자' : (teacher() || {}).subject || ''),
           h('button', { type: 'button', class: 'nav', onclick: theme }, dark ? '밝은 화면' : '어두운 화면'), h('button', { type: 'button', class: 'nav', onclick: leave }, '나가기'))),
       h('main', { class: 'page' },
-        S.mode === 'demo' ? h('div', { class: 'ribbon' }, h('span', null, '시연용 화면입니다. 교사 이름과 글은 가상이며, 바꾼 내용은 저장되지 않습니다.'),
+        S.mode === 'demo' ? h('div', { class: 'ribbon' }, h('span', null, '2026년 실제 기록을 옮긴 시연 화면입니다. 교사 이름은 가명이며, 바꾼 내용은 저장되지 않습니다.'),
           h('button', { type: 'button', style: 'font-weight:700;text-decoration:underline;padding:0', onclick: function () { S.openDemo(S.me.admin ? 'teacher' : 'admin', refresh); refresh(); toast(S.me.admin ? '관리자 화면입니다.' : '교사 화면입니다.'); } }, (S.me.admin ? '교사' : '관리자') + ' 화면으로 바꾸기')) : null,
         PAGES[ui.view](), h('footer', null, C.FOOTER))));
     if (keep) { var el = document.querySelector('[data-keep="' + keep + '"]'); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (e) { /* 무시 */ } } }
     if (modal) drawModal(false);
   }
   function teacher() { return S.state.teachers.filter(function (t) { return t.name === S.me.name; })[0]; }
+  /** 이름 뒤에 '선생님'을 붙인다. 기록이 없거나 담당자 계정이면 그대로 */
+  function sir(n) { return !n ? '나눔교사 기록 없음' : /담당자$|관리자$/.test(n) ? n : n + ' 선생님'; }
+  /** 지난 일정의 인원. 출석 표시가 없으면 신청 인원임을 밝힌다. */
+  function came(s) {
+    var l = apps(s.id), c = l.filter(function (a) { return a.attended; }).length;
+    return c ? '출석 ' + c + '명' : l.length ? '신청 ' + l.length + '명' : '';
+  }
   function head(title, sub, right) { return h('div', { class: 'head' }, h('div', null, h('h1', null, title), sub ? h('p', null, sub) : null), right); }
 
   /* ═════ 한 해 그래프 ═════ */
@@ -210,7 +217,7 @@
   }
   function dayModal(r) {
     openModal(function () { return [top(r.title, h('p', { class: 'muted' }, fmt(r.date, true))), h('p', null, '참여 ' + r.total + '명 (교내 ' + r.inner + '명' + (r.outer ? ', 외부 ' + r.outer + '명' : '') + ')'),
-      h('ul', { class: 'list', style: 'margin-top:12px' }, r.items.map(function (s) { return h('li', null, h('button', { type: 'button', class: 'link', onclick: function () { detail(s.id); } }, s.topic), h('p', { class: 'muted small' }, isLesson(s) ? s.subject + ', ' + s.teacherName + ' 선생님' : s.desc)); }))]; });
+      h('ul', { class: 'list', style: 'margin-top:12px' }, r.items.map(function (s) { return h('li', null, h('button', { type: 'button', class: 'link', onclick: function () { detail(s.id); } }, s.topic), h('p', { class: 'muted small' }, isLesson(s) ? s.subject + ', ' + sir(s.teacherName) : s.desc)); }))]; });
   }
   var legend = function () { return h('div', { class: 'legend' }, h('span', null, h('i'), '교내 교원'), h('span', null, h('i', { class: 'o' }), '외부 참관')); };
   function kpis(list) { return h('dl', { class: 'kpis' }, list.map(function (k) { return h('div', { class: 'kpi' }, h('dt', null, k[0]), h('dd', { class: 'num' }, String(k[1]), h('small', null, k[2])), h('p', null, k[3])); })); }
@@ -233,8 +240,8 @@
         h('section', { class: 'card' }, mine ? myLevel(mine) : [h('h2', null, '교사 성장 단계'), levelDist(rank)])),
       h('div', { class: 'grid g2', style: 'margin-top:16px' },
         h('section', { class: 'card' }, h('div', { class: 'row between' }, h('h2', null, '다가오는 수업나눔'), h('button', { type: 'button', class: 'link small', onclick: function () { ui.year = +(soon[0] || { date: '2027' }).date.slice(0, 4); go('share'); } }, '모두 보기')),
-          soon.length ? h('ul', { class: 'list' }, soon.slice(0, 4).map(function (s) { return h('li', { class: 'row between' }, h('div', { style: 'flex:1;min-width:200px' }, h('button', { type: 'button', class: 'link', onclick: function () { detail(s.id); } }, s.topic), h('p', { class: 'muted small' }, fmt(s.date, true) + ', ' + s.subject + ', ' + s.teacherName + ' 선생님')), applyBtn(s)); })) : h('p', { class: 'empty' }, '예정된 수업나눔이 없습니다. 먼저 열어 보세요.')),
-        h('section', { class: 'card' }, h('h2', null, '새 글'), talks.length ? h('ul', { class: 'list' }, talks.map(function (t) { return h('li', null, h('button', { type: 'button', class: 'link', onclick: t.go }, t.title), h('p', { class: 'muted small' }, t.kind + ', ' + t.who + ' 선생님, ' + fmt(t.t))); })) : h('p', { class: 'empty' }, '아직 글이 없습니다.')))];
+          soon.length ? h('ul', { class: 'list' }, soon.slice(0, 4).map(function (s) { return h('li', { class: 'row between' }, h('div', { style: 'flex:1;min-width:200px' }, h('button', { type: 'button', class: 'link', onclick: function () { detail(s.id); } }, s.topic), h('p', { class: 'muted small' }, fmt(s.date, true) + ', ' + s.subject + ', ' + sir(s.teacherName))), applyBtn(s)); })) : h('p', { class: 'empty' }, '예정된 수업나눔이 없습니다. 먼저 열어 보세요.')),
+        h('section', { class: 'card' }, h('h2', null, '새 글'), talks.length ? h('ul', { class: 'list' }, talks.map(function (t) { return h('li', null, h('button', { type: 'button', class: 'link', onclick: t.go }, t.title), h('p', { class: 'muted small' }, t.kind + ', ' + sir(t.who) + ', ' + fmt(t.t))); })) : h('p', { class: 'empty' }, '아직 글이 없습니다.')))];
   };
   function myLevel(m) {
     var c = m.level.cur, n = m.level.next, pct = n ? (m.total - c.minScore) / (n.minScore - c.minScore) * 100 : 100;
@@ -261,7 +268,7 @@
     var list = inYear.filter(function (s) {
       return (!ui.subject || s.subject === ui.subject) && (!ui.q || (s.topic + s.teacherName + s.subject + s.coreQuestion).indexOf(ui.q) >= 0) && (!ui.mine || s.teacherName === S.me.name || myApp(s.id));
     }).sort(function (a, b) { return a.date.localeCompare(b.date) || a.id.localeCompare(b.id, 'ko', { numeric: true }); });
-    return [head('수업나눔', '수업을 고르면 핵심 질문과 참관록을 볼 수 있습니다.', btn('수업나눔 열기', 'main', function () { lessonForm(); })),
+    return [head('수업나눔', '수업을 고르면 수업 내용과 참관록을 볼 수 있습니다.', btn('수업나눔 열기', 'main', function () { lessonForm(); })),
       h('div', { class: 'filters' },
         h('div', { class: 'seg' }, years.map(function (y) { return h('button', { type: 'button', 'aria-pressed': String(y === ui.year), onclick: function () { ui.year = y; ui.subject = ''; refresh(); } }, y + '년'); })),
         h('select', { 'aria-label': '교과', onchange: function (e) { ui.subject = e.target.value; refresh(); } }, h('option', { value: '' }, '모든 교과'), subs.map(function (s) { return h('option', { value: s, selected: s === ui.subject }, s); })),
@@ -272,29 +279,29 @@
         return h('button', { type: 'button', class: 'card les', onclick: function () { detail(s.id); } },
           h('div', { class: 'row' }, statusTag(s), h('span', { class: 'tag' }, s.subject), light(s.aiLight), myApp(s.id) && !past(s) ? h('span', { class: 'tag plan' }, '신청함') : null),
           h('h3', null, s.topic), s.coreQuestion ? h('p', { class: 'q' }, s.coreQuestion) : null,
-          h('div', { class: 'btm' }, h('span', null, fmt(s.date) + ' ' + s.period + ', ' + s.teacherName), h('span', { class: 'num' }, past(s) ? '참관록 ' + rep : '신청 ' + n + (s.capacity ? '/' + s.capacity : ''))));
+          h('div', { class: 'btm' }, h('span', null, fmt(s.date) + ' ' + s.period + ', ' + (s.teacherName || '교사 기록 없음')), h('span', { class: 'num' }, past(s) ? (rep ? '참관록 ' + rep : came(s)) : '신청 ' + n + (s.capacity ? '/' + s.capacity : ''))));
       })) : h('p', { class: 'empty' }, '조건에 맞는 수업이 없습니다.')];
   };
   function detail(id) {
     openModal(function () {
       var s = by(S.state.schedules, id); if (!s) return null;
       var list = apps(id), own = s.teacherName === S.me.name, boss = S.me.admin || own, a = myApp(id), reps = S.state.reports.filter(function (r) { return r.scheduleId === id; });
-      var came = list.filter(function (x) { return x.attended; }).length;
+      var here = list.filter(function (x) { return x.attended; }).length;
       return [top(s.topic, h('div', { class: 'row', style: 'margin-bottom:6px' }, statusTag(s), h('span', { class: 'tag' }, s.subject), light(s.aiLight))),
-        s.desc ? h('p', null, s.desc) : null,
-        h('dl', { class: 'facts' }, [['일시', fmt(s.date, true) + ' ' + s.period], isLesson(s) ? ['나눔교사', s.teacherName + ' 선생님'] : null, s.coreQuestion ? ['핵심 질문', s.coreQuestion] : null, s.verify ? ['AI 검증 활동', s.verify] : null,
-          past(s) ? ['참여', '교내 ' + (came + (isLesson(s) && came ? 1 : 0)) + '명' + (s.external ? ', 외부 ' + s.external + '명' : '')] : ['신청', list.length + '명' + (s.capacity ? ' (정원 ' + s.capacity + '명)' : '')]
+        s.desc ? h('p', { style: 'white-space:pre-line' }, s.desc) : null,
+        h('dl', { class: 'facts' }, [['일시', fmt(s.date, true) + ' ' + s.period], isLesson(s) ? ['나눔교사', s.teacherName ? sir(s.teacherName) : '기록 없음'] : null, s.coreQuestion ? ['핵심 질문', s.coreQuestion] : null, s.verify ? ['AI 검증 활동', s.verify] : null,
+          past(s) ? [isLesson(s) ? '참관' : '참여', (came(s) ? came(s) + (here ? '' : ' (출석 기록 없음)') : '일정별 명단 기록 없음') + (s.external ? ', 외부 ' + s.external + '명' : '') + (s.dayCount ? '. 이날 전체 교내 ' + s.dayCount + '명' + (s.dayOuter ? ', 외부 ' + s.dayOuter + '명' : '') : '')] : ['신청', list.length + '명' + (s.capacity ? ' (정원 ' + s.capacity + '명)' : '')]
         ].filter(Boolean).map(function (f) { return [h('dt', null, f[0]), h('dd', null, f[1])]; })),
         h('div', { class: 'row' }, applyBtn(s), fileLink(s.planFileName, s.planFileUrl, '지도안'),
           a && a.attended && isLesson(s) && !reps.some(function (r) { return r.teacherName === S.me.name; }) ? btn('참관록 쓰기', 'main', function () { reportForm(s); }) : null,
           boss && !past(s) ? [btn('고치기', 'line', function () { lessonForm(s); }), btn(s.status === '모집중' ? '모집 마감' : '다시 모집', 'line', function (e) { act('setStatus', { id: id, status: s.status === '모집중' ? '마감' : '모집중' }, e.currentTarget); }),
             S.me.admin && s.status !== '반려' && !s.createdByAdmin ? btn('반려', 'warn', function (e) { act('setStatus', { id: id, status: '반려' }, e.currentTarget); }) : null,
             btn('지우기', 'warn', function () { ask('일정을 지울까요?', '신청 ' + list.length + '건도 함께 지워지며 되돌릴 수 없습니다.', '지우기', function () { act('deleteSchedule', { id: id }); }); })] : null),
-        boss && list.length ? h('details', { style: 'margin-top:18px' }, h('summary', { style: 'cursor:pointer;font-weight:700;min-height:44px;padding-top:8px' }, '신청자와 출석 (' + came + '/' + list.length + ')'),
+        boss && list.length ? h('details', { style: 'margin-top:18px' }, h('summary', { style: 'cursor:pointer;font-weight:700;min-height:44px;padding-top:8px' }, '신청자와 출석 (' + here + '/' + list.length + ')'),
           S.me.admin && isLesson(s) ? h('div', { class: 'row', style: 'margin-bottom:8px' }, h('label', { class: 'f' }, '외부 참관 인원', h('input', { type: 'number', min: 0, max: 500, value: s.external, style: 'width:120px', onchange: function (e) { act('setExternal', { id: id, external: e.target.value }); } }))) : null,
           h('table', null, h('tbody', null, list.map(function (x) { return h('tr', null, h('td', null, x.teacherName), h('td', { class: 'r' }, h('label', { style: 'display:inline-flex;gap:8px;align-items:center;cursor:pointer' }, h('input', { type: 'checkbox', checked: x.attended, style: 'width:22px;min-height:22px;margin:0;accent-color:var(--pine)', onchange: function (e) { act('attend', { id: x.id, attended: e.target.checked }); } }), '출석'))); })))) : null,
-        isLesson(s) && (past(s) || reps.length) ? h('section', { style: 'margin-top:20px' }, h('h2', null, '참관록 ' + reps.length + '편'), reps.length ? reps.map(function (r) {
-          return h('article', { class: 'rep' }, h('h3', null, r.title), h('p', { class: 'muted small' }, r.teacherName + ' 선생님'), r.content ? h('p', { style: 'white-space:pre-wrap' }, r.content) : null,
+        (isLesson(s) && past(s)) || reps.length ? h('section', { style: 'margin-top:20px' }, h('h2', null, '참관록 ' + reps.length + '편'), reps.length ? reps.map(function (r) {
+          return h('article', { class: 'rep' }, h('h3', null, r.title), h('p', { class: 'muted small' }, sir(r.teacherName)), r.content ? h('p', { style: 'white-space:pre-wrap' }, r.content) : null,
             r.understand ? h('dl', { class: 'iec' }, [['이해', r.understand], ['격려', r.encourage], ['도전', r.challenge]].map(function (x) { return [h('dt', null, x[0]), h('dd', null, x[1])]; })) : null, fileLink(r.fileName, r.fileUrl, '첨부'));
         }) : h('p', { class: 'muted' }, '아직 참관록이 없습니다.')) : null];
     });
@@ -345,7 +352,7 @@
           h('div', null, h('p', { class: 'small muted', style: 'margin-bottom:6px' }, '함께하는 교원 ' + list.length + '명'), h('div', { class: 'names' }, list.map(function (t) { return h('span', { class: t.name === S.me.name ? 'me' : null }, t.name); }))));
       })),
       h('section', { class: 'card', style: 'margin-top:16px' }, h('h2', null, '전학공 모임'), meets.length ? h('div', { class: 'tw' }, h('table', null, h('thead', null, h('tr', null, h('th', null, '날짜'), h('th', null, '모임'), h('th', null, '내용'), h('th', { class: 'r' }, '참여'))), h('tbody', null, meets.map(function (s) {
-        return h('tr', null, h('td', { class: 'nw' }, fmt(s.date, true)), h('td', { class: 'nw' }, s.eventTitle || s.topic), h('td', null, s.desc || s.topic), h('td', { class: 'r nw' }, apps(s.id).filter(function (a) { return a.attended; }).length + '명'));
+        return h('tr', null, h('td', { class: 'nw' }, fmt(s.date, true)), h('td', { class: 'nw' }, s.eventTitle || s.topic), h('td', null, s.desc || s.topic), h('td', { class: 'r nw' }, came(s) || (s.dayCount ? '전체 ' + s.dayCount + '명' : '-')));
       })))) : h('p', { class: 'empty' }, '기록된 모임이 없습니다.'))];
   };
 
@@ -359,7 +366,7 @@
       h('div', { class: 'filters' }, h('div', { class: 'seg', style: 'flex-wrap:wrap' }, [''].concat(tags).map(function (t) { return h('button', { type: 'button', 'aria-pressed': String(ui.tag === t), onclick: function () { ui.tag = t; refresh(); } }, t || '전체'); }))),
       list.length ? h('div', { class: 'cards' }, list.map(function (d) {
         return h('button', { type: 'button', class: 'card les', onclick: function () { ideaModal(d.id); } }, h('h3', null, d.title), h('p', { class: 'muted' }, d.content.length > 90 ? d.content.slice(0, 90) + '…' : d.content),
-          h('div', { class: 'btm' }, h('span', null, d.teacherName + ' 선생님, ' + fmt(d.createdAt)), h('span', { class: 'num' }, '좋아요 ' + st.likes.filter(function (l) { return l.ideaId === d.id; }).length + ', 댓글 ' + st.comments.filter(function (c) { return c.ideaId === d.id; }).length)));
+          h('div', { class: 'btm' }, h('span', null, sir(d.teacherName) + ', ' + fmt(d.createdAt)), h('span', { class: 'num' }, '좋아요 ' + st.likes.filter(function (l) { return l.ideaId === d.id; }).length + ', 댓글 ' + st.comments.filter(function (c) { return c.ideaId === d.id; }).length)));
       })) : h('p', { class: 'empty' }, '아직 나눈 아이디어가 없습니다.')];
   };
   function ideaForm() {
@@ -373,10 +380,10 @@
       var st = S.state, d = by(st.ideas, id); if (!d) return null;
       var likes = st.likes.filter(function (l) { return l.ideaId === id; }), on = likes.some(function (l) { return l.teacherName === S.me.name; }), cs = st.comments.filter(function (c) { return c.ideaId === id; }).sort(function (a, b) { return a.createdAt.localeCompare(b.createdAt); });
       var box = h('textarea', { 'aria-label': '댓글', maxlength: 300, style: 'min-height:64px', placeholder: '써 본 이야기나 궁금한 점을 남겨 주세요.', value: draft, oninput: function (e) { draft = e.target.value; } });
-      return [top(d.title, h('p', { class: 'muted' }, d.teacherName + ' 선생님, ' + fmt(d.createdAt, true))), h('p', { style: 'white-space:pre-wrap' }, d.content),
+      return [top(d.title, h('p', { class: 'muted' }, sir(d.teacherName) + ', ' + fmt(d.createdAt, true))), h('p', { style: 'white-space:pre-wrap' }, d.content),
         h('div', { class: 'row', style: 'margin:16px 0' }, btn('좋아요 ' + likes.length, on ? 'main' : 'line', function (e) { act('toggleLike', { id: id }, e.currentTarget); }, { 'aria-pressed': String(on) }), fileLink(d.fileName, d.fileUrl, '첨부'), d.tags.split(',').filter(Boolean).map(function (t) { return h('span', { class: 'tag' }, t.trim()); }),
           S.me.admin || d.teacherName === S.me.name ? btn('지우기', 'warn', function () { ask('아이디어를 지울까요?', '댓글 ' + cs.length + '개와 좋아요도 함께 지워지며 되돌릴 수 없습니다.', '지우기', function () { act('deleteIdea', { id: id }); }); }) : null),
-        h('h2', null, '댓글 ' + cs.length), h('ul', { class: 'list' }, cs.map(function (c) { return h('li', null, h('p', null, c.content), h('p', { class: 'muted small' }, c.teacherName + ' 선생님, ' + fmt(c.createdAt))); })),
+        h('h2', null, '댓글 ' + cs.length), h('ul', { class: 'list' }, cs.map(function (c) { return h('li', null, h('p', null, c.content), h('p', { class: 'muted small' }, sir(c.teacherName) + ', ' + fmt(c.createdAt))); })),
         box, h('div', { class: 'row', style: 'margin-top:10px' }, btn('댓글 남기기', 'main', async function (e) { var t = draft; draft = ''; if (!await act('addComment', { id: id, content: t }, e.currentTarget)) { draft = t; if (modal) drawModal(false); } }))];
     });
   }
@@ -397,9 +404,10 @@
   /* ═════ 성과 리포트 (계획서용) ═════ */
   PAGES.report = function () {
     var st = S.state, Y = baseYear(), y = Logic.yearStats(st, Y), n = Logic.yearStats(st, Y + 1);
-    var ks = st.goals.filter(function (g) { return g.type === '성과지표'; }), sv = st.goals.filter(function (g) { return g.type === '설문'; });
+    var ks = st.goals.filter(function (g) { return g.type === '성과지표'; }), sv = st.goals.filter(function (g) { return g.type === '설문'; }), pl = st.goals.filter(function (g) { return g.type === '예정수업'; });
     var lessons = y.rows.filter(function (r) { return r.kind === '수업나눔'; }).reduce(function (a, r) { return a.concat(r.items); }, []);
-    var auto = { plans: n.subjects.length + '개 교과 수업안 등록', classes: n.classes + '개 일정 등록', outer: n.outer + '명' };
+    var full = lessons.some(function (s) { return s.coreQuestion || s.verify || s.aiLight; });
+    var auto = { plans: pl.length ? pl.length + '개 교과 수업 설계' : n.subjects.length + '개 교과 수업안 등록', classes: n.classes + '개 일정 등록', outer: n.outer + '명' };
     function block(title, table, note) {
       return h('section', { class: 'card', style: 'margin-top:16px' }, h('div', { class: 'row between', style: 'margin-bottom:8px' }, h('h2', null, title), btn('표 복사', 'line noprint', function () { copyTable(table); })), h('div', { class: 'tw' }, table), note ? h('p', { class: 'small muted', style: 'margin-top:10px' }, note) : null);
     }
@@ -412,10 +420,12 @@
       h('section', { class: 'card' }, h('div', { class: 'row between' }, h('h2', null, Y + '년 활동별 참여 인원'), legend()), yearChart(y)),
       !ks.length ? null : block(Y + 1 + '년 성과 지표', table(['성과 지표', Y + '년 기준', Y + 1 + '년 목표', '확인 방법', '지금까지'], ks.map(function (g) { return [g.label, g.base, g.target, g.check, auto[g.auto] || '운영 시작 전']; })), '‘지금까지’는 이 웹앱에 등록된 다음 해 일정으로 자동 계산합니다.'),
       block(Y + '년 활동 기록', table(['날짜', '활동', '구분', '>교내', '>외부', '>합계'], y.rows.map(function (r) { return [fmt(r.date), r.title, r.kind, r.inner + '명', r.outer ? r.outer + '명' : '-', r.total + '명']; }), ['합계', y.rows.length + '회', '', y.total - y.outer + '명', y.outer + '명', y.total + '명'])),
-      block('공개수업 ' + y.classes + '개', table(['날짜', '교과', '수업 주제', '핵심 질문', 'AI 검증·확인 활동', '신호등'], lessons.map(function (s) { return [fmt(s.date), s.subject, s.topic, s.coreQuestion, s.verify, s.aiLight]; }))),
-      !n.rows.length ? null : block(Y + 1 + (S.mode === 'demo' ? '년 「AI 궤도 수업」 예정' : '년 예정 수업'), table(['시기', '교과', '수업 주제', '핵심 질문', 'AI 검증 활동'], n.rows.reduce(function (a, r) { return a.concat(r.items); }, []).map(function (s) { return [+s.date.slice(5, 7) + '월', s.subject, s.topic, s.coreQuestion, s.verify]; }))),
+      block('공개수업 ' + y.classes + '개', full ? table(['날짜', '교과', '수업 주제', '핵심 질문', 'AI 검증·확인 활동', '신호등'], lessons.map(function (s) { return [fmt(s.date), s.subject, s.topic, s.coreQuestion, s.verify, s.aiLight]; }))
+        : table(['날짜', '교과', '수업 주제', '>교내 참관'], lessons.map(function (s) { return [fmt(s.date), s.subject, s.topic, came(s) || '-']; })), full ? '' : '‘신청’은 출석 표시가 없는 수업의 신청 인원, ‘-’는 수업별 명단이 없는 수업입니다.'),
+      !n.rows.length ? null : block(Y + 1 + '년 예정 수업', table(['시기', '교과', '수업 주제', '핵심 질문', 'AI 검증 활동'], n.rows.reduce(function (a, r) { return a.concat(r.items); }, []).map(function (s) { return [+s.date.slice(5, 7) + '월', s.subject, s.topic, s.coreQuestion, s.verify]; }))),
+      !pl.length ? null : block(Y + 1 + '년 「AI 궤도 수업」 설계', table(['교과', '수업(예정)', '핵심 질문', 'AI 검증 활동'], pl.map(function (g) { return [g.label, g.base, g.target, g.check]; }))),
       sv.length ? h('section', { class: 'card', style: 'margin-top:16px' }, h('h2', null, '참여 교원 설문'), h('p', { class: 'muted small' }, '2026년 9월 제3회 수업나눔의 날, 21명 응답'), sv.map(function (g) { return h('div', { class: 'meter' }, h('span', null, g.label, h('br'), h('span', { class: 'small muted' }, g.check)), h('div', { class: 'bar' }, h('i', { style: 'width:' + Number(g.base) + '%' })), h('b', null, g.base + '%')); })) : null,
-      h('p', { class: 'small muted', style: 'margin-top:16px' }, S.mode === 'demo' ? '활동 날짜와 인원, 공개수업 교과, 설문, 성과 지표는 삼현여자중학교 2026년 운영 성과 자료와 2027년 운영 계획서의 값입니다. 교사 이름, 개인별 참여 내역, 참관록, 핵심 질문, 신호등, 2027년 날짜는 시연용으로 만든 값입니다.' : '이 학교가 웹앱에 등록한 기록으로 계산했습니다.')];
+      h('p', { class: 'small muted', style: 'margin-top:16px' }, S.mode === 'demo' ? '일정, 신청, 출석, 참관록, 아이디어는 삼현여자중학교가 2026년에 쓴 웹앱의 기록입니다. 날짜별 전체 인원과 외부 참관, 9월 이후 활동, 설문은 2026년 운영 성과 자료, 성과 지표와 2027년 수업은 운영 계획서의 값입니다. 교사 이름은 모두 가명입니다.' : '이 학교가 웹앱에 등록한 기록으로 계산했습니다.')];
   };
   /** 한글(HWP)·워드에 붙여 넣으면 테두리가 있는 표가 되도록 복사한다. */
   async function copyTable(t) {
@@ -431,7 +441,7 @@
     }
   }
   function csv(list) {
-    var rows = [['날짜', '교과', '수업 주제', '핵심 질문', '검증 활동', 'AI 신호등', '나눔교사', '교내 참여', '외부 참관']].concat(list.map(function (s) { return [s.date, s.subject, s.topic, s.coreQuestion, s.verify, s.aiLight, s.teacherName, apps(s.id).filter(function (a) { return a.attended; }).length + 1, s.external]; }));
+    var rows = [['날짜', '교과', '수업 주제', '핵심 질문', '검증 활동', 'AI 신호등', '나눔교사', '참관 신청', '출석 확인', '외부 참관']].concat(list.map(function (s) { return [s.date, s.subject, s.topic, s.coreQuestion, s.verify, s.aiLight, s.teacherName, apps(s.id).length || '', apps(s.id).filter(function (a) { return a.attended; }).length || '', s.external || '']; }));
     var txt = '\ufeff' + rows.map(function (r) { return r.map(function (v) { v = String(v); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n');
     var a = h('a', { href: URL.createObjectURL(new Blob([txt], { type: 'text/csv' })), download: (S.mode === 'demo' ? '[시연용] ' : '') + '공개수업 목록.csv' }); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   }

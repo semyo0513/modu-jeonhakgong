@@ -26,7 +26,7 @@ var SCHEMA = {
   institutions: ['code', 'name', 'email', 'pw', 'createdAt'],
   teachers: ['instCode', 'name', 'subject', 'email', 'pw', 'isAdmin', 'isInstAdmin', 'createdAt', 'groupId', 'status'],
   groups: ['instCode', 'id', 'name', 'icon', 'theme', 'explore', 'deepen'],
-  schedules: ['id', 'instCode', 'subject', 'date', 'period', 'capacity', 'topic', 'desc', 'teacherName', 'createdByAdmin', 'status', 'planFileName', 'planFileUrl', 'createdAt', 'kind', 'eventTitle', 'coreQuestion', 'verify', 'aiLight', 'external'],
+  schedules: ['id', 'instCode', 'subject', 'date', 'period', 'capacity', 'topic', 'desc', 'teacherName', 'createdByAdmin', 'status', 'planFileName', 'planFileUrl', 'createdAt', 'kind', 'eventTitle', 'coreQuestion', 'verify', 'aiLight', 'external', 'dayCount', 'dayOuter'],
   applications: ['id', 'scheduleId', 'instCode', 'teacherName', 'appliedAt', 'attended'],
   reports: ['id', 'scheduleId', 'instCode', 'teacherName', 'title', 'content', 'fileName', 'fileUrl', 'createdAt', 'understand', 'encourage', 'challenge'],
   ideas: ['id', 'instCode', 'teacherName', 'title', 'content', 'tags', 'fileName', 'fileUrl', 'likesCount', 'createdAt'],
@@ -39,7 +39,7 @@ var SCHEMA = {
   log: ['time', 'action', 'instCode', 'result']
 };
 var STATE_TABLES = ['teachers', 'groups', 'schedules', 'applications', 'reports', 'ideas', 'likes', 'comments', 'settings', 'levels', 'goals'];
-var NUM = { capacity: 1, external: 1, score: 1, minScore: 1, level: 1 };
+var NUM = { capacity: 1, external: 1, dayCount: 1, dayOuter: 1, score: 1, minScore: 1, level: 1 };
 var BOOL = { attended: 1, createdByAdmin: 1, isAdmin: 1, isInstAdmin: 1 };
 
 /** 요청표: 여기에 없는 이름은 Logic.gs의 규칙으로 넘어간다(로그인 필요). */

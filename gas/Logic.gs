@@ -273,13 +273,19 @@ var Logic = (function () {
     var days = {};
     list.forEach(function (s) {
       var k = s.date + '|' + s.kind;
-      var d = days[k] || (days[k] = { date: s.date, kind: s.kind, title: s.eventTitle || s.topic, classes: 0, inner: 0, outer: 0, items: [] });
+      var d = days[k] || (days[k] = { date: s.date, kind: s.kind, title: s.eventTitle || s.topic, classes: 0, inner: 0, outer: 0, items: [], dayCount: 0, dayOuter: 0 });
       if (s.kind === '수업나눔') d.classes++;
       var n = att[s.id] || 0;
       d.inner += n + (n && s.kind === '수업나눔' ? 1 : 0); // 출석이 있으면 수업자 1명을 더한다
       d.outer += Number(s.external) || 0; d.items.push(s);
+      d.dayCount = Math.max(d.dayCount, Number(s.dayCount) || 0); d.dayOuter = Math.max(d.dayOuter, Number(s.dayOuter) || 0);
     });
-    var rows = Object.keys(days).sort().map(function (k) { days[k].total = days[k].inner + days[k].outer; return days[k]; });
+    var rows = Object.keys(days).sort().map(function (k) { var d = days[k];
+      // 등록부로 센 그날 전체 인원이 있으면 개인별 출석보다 앞세운다
+      if (d.dayCount) d.inner = d.dayCount;
+      if (d.dayOuter) d.outer = d.dayOuter;
+      d.total = d.inner + d.outer; return d;
+    });
     function sum(f) { return rows.reduce(function (n, r) { return n + r[f]; }, 0); }
     return {
       year: year, rows: rows, classes: sum('classes'), outer: sum('outer'), total: sum('total'),
