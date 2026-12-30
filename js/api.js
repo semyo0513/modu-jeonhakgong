@@ -47,20 +47,31 @@
         onSync();
       }).catch(function () { /* 연결이 안 되면 내장 데이터로 계속한다 */ });
     },
+    /** 슈퍼관리자의 학교 목록 화면 */
+    openSuper: function (d) {
+      this.mode = 'super'; this.state = null; this.home = { schools: d.schools, logs: d.logs };
+      if (d.token) { this.token = this.superToken = d.token; this.me = d.me; }
+      this.save();
+    },
+    /** 학교에서 나와 학교 목록으로 */
+    backToSuper: async function () {
+      var d = await request('POST', 'superHome', {}, this.superToken);
+      this.token = this.superToken; this.me = { inst: '', name: '슈퍼관리자', admin: true, super: true }; this.openSuper(d);
+    },
     openLive: function (d) {
       this.mode = 'live'; this.state = d.state; this.source = 'sheet';
       if (d.token) this.token = d.token;
       if (d.me) this.me = d.me;
       this.save();
     },
-    save: function () { try { sessionStorage.setItem('jh_live', JSON.stringify({ token: this.token, me: this.me })); } catch (e) { /* 저장이 막힌 환경 */ } },
+    save: function () { try { sessionStorage.setItem('jh_live', JSON.stringify({ token: this.token, me: this.me, sup: this.superToken })); } catch (e) { /* 저장이 막힌 환경 */ } },
     resume: async function () {
       var s; try { s = JSON.parse(sessionStorage.getItem('jh_live')); } catch (e) { s = null; }
       if (!s || !s.token) return false;
-      this.token = s.token; this.me = s.me;
-      try { this.openLive(await this.post('state')); return true; } catch (e) { this.close(); return false; }
+      this.token = s.token; this.me = s.me; this.superToken = s.sup || null;
+      try { if (s.me && s.me.super && !s.me.inst) { this.openSuper(await this.post('superHome')); return true; } this.openLive(await this.post('state')); return true; } catch (e) { this.close(); return false; }
     },
-    close: function () { this.mode = this.state = this.me = this.token = null; try { sessionStorage.removeItem('jh_live'); } catch (e) { /* 무시 */ } },
+    close: function () { this.mode = this.state = this.me = this.token = this.superToken = this.home = null; try { sessionStorage.removeItem('jh_live'); } catch (e) { /* 무시 */ } },
 
     /** 규칙 검사 → 화면에 먼저 반영 → 서버 저장. 실패하면 되돌린다. */
     act: async function (action, payload, onChange) {

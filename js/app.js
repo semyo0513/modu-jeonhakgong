@@ -122,6 +122,7 @@
   function fileLink(name, url, label) { return /^https:\/\/(drive|docs)\.google\.com\//.test(url || '') ? h('a', { class: 'btn line', href: url, target: '_blank', rel: 'noopener' }, label + ': ' + name) : null; }
 
   /* ═════ 첫 화면 ═════ */
+  var find = ''; // 비밀번호 찾기 단계: '' | 'ask' | 'code'
   function landing(tab) {
     tab = tab || 'login';
     var y = Logic.yearStats(window.SEED, 2026), max = Math.max.apply(null, y.rows.map(function (r) { return r.total; }));
@@ -135,10 +136,25 @@
         field('학교', 'inst', { options: opts, value: saved }), h('div', { class: 'two' }, field('이름', 'name', { max: 20 }), field('교과', 'subject', { max: 20 })),
         field('이메일', 'email', { type: 'email' }), field('비밀번호', 'pw', { type: 'password', hint: '8자 이상', auto: 'new-password' })
       ], '가입 신청', async function (d) { var r = await S.post('registerTeacher', d); toast(r.msg); landing('login'); }); },
-      inst: function () { return form([
-        field('최고 관리자 암호', 'master', { type: 'password' }), h('div', { class: 'two' }, field('기관코드', 'code', { hint: '영문·숫자', max: 20 }), field('기관명', 'name', { max: 40 })),
-        field('관리자 이메일', 'email', { type: 'email' }), field('관리자 비밀번호', 'pw', { type: 'password', hint: '8자 이상', auto: 'new-password' })
-      ], '학교 등록', async function (d) { var r = await S.post('registerInstitution', d); toast(r.msg); insts = null; loadInsts(); landing('login'); }); }
+      find: function () {
+        var k = null; try { k = JSON.parse(localStorage.getItem('jh_reset')); } catch (e) { /* 무시 */ }
+        if (find === 'code' || (!find && k)) { k = k || {}; return h('div', { class: 'stack' },
+          k.code ? h('div', { class: 'card' }, h('p', { class: 'small muted' }, k.name + ' 선생님의 확인번호'), h('p', { style: 'font-size:1.6rem;font-weight:800;letter-spacing:.04em;user-select:all' }, k.code),
+            h('p', { class: 'small' }, '이 번호를 학교 관리자에게 직접 알려 주세요. 입력한 정보가 등록된 정보와 같으면 관리자 화면에 요청이 보입니다. 관리자가 허용하면 24시간 안에 아래에서 바꿀 수 있습니다.')) : null,
+          form([field('학교', 'inst', { options: opts, value: k.inst || saved }), h('div', { class: 'two' }, field('이름', 'name', { value: k.name, max: 20 }), field('확인번호', 'code', { value: k.code, max: 12 })),
+            field('새 비밀번호', 'pw', { type: 'password', hint: '8자 이상', auto: 'new-password' }), field('새 비밀번호 한 번 더', 'pw2', { type: 'password', auto: 'new-password' })
+          ], '비밀번호 바꾸기', async function (d) { var r = await S.post('resetByCode', d); try { localStorage.removeItem('jh_reset'); localStorage.setItem('jh_inst', d.inst); } catch (e) { /* 무시 */ } find = ''; toast(r.msg); landing('login'); },
+          btn('다시 요청하기', 'line', function () { find = 'ask'; landing('find'); }))); }
+        return form([h('p', { class: 'muted small' }, '관리자의 허용을 받아 비밀번호를 새로 정합니다. 등록된 이메일이 없거나 기억나지 않으면 이메일을 비워 두고 관리자에게 임시 비밀번호를 요청해도 됩니다.'),
+          field('학교', 'inst', { options: opts, value: saved }), field('이름', 'name', { max: 20 }), field('등록한 이메일', 'email', { type: 'email', hint: '등록한 적이 없으면 비워 두세요', auto: 'email' })
+        ], '비밀번호 찾기 요청', async function (d) {
+          var r = await S.post('forgot', d); try { localStorage.setItem('jh_reset', JSON.stringify({ inst: d.inst, name: d.name.trim(), code: r.code })); } catch (e) { /* 무시 */ }
+          find = 'code'; landing('find'); if (!localStorage.getItem('jh_reset')) toast('확인번호: ' + r.code);
+        }, btn('확인번호가 있어요', 'line', function () { find = 'code'; landing('find'); }));
+      },
+      sup: function () { return form([h('p', { class: 'muted small' }, '모든 학교를 관리하는 화면입니다. 암호는 구글 시트 메뉴 ‘모두의 전학공 → 슈퍼관리자 암호 정하기’에서 정합니다.'),
+        field('슈퍼관리자 암호', 'pw', { type: 'password', auto: 'current-password' })
+      ], '슈퍼관리자 로그인', async function (d) { S.openSuper(await S.post('superLogin', d)); refresh(); scrollTo(0, 0); }); }
     };
     $('root').replaceChildren(h('div', { class: 'land' },
       h('section', { class: 'land-l' },
@@ -148,9 +164,9 @@
         h('div', { class: 'row' }, btn('교사로 둘러보기', 'main', function () { demo('teacher'); }), btn('관리자로 둘러보기', 'ghost', function () { demo('admin'); })),
         h('p', { class: 'note' }, '로그인 없이 바로 볼 수 있는 시연용 화면입니다. 삼현여자중학교의 2026년 실제 기록이며, 교사 이름은 가명입니다.')),
       h('section', { class: 'land-r' },
-        h('div', { class: 'seg', style: 'margin-bottom:20px;width:max-content' }, [['login', '로그인'], ['join', '교사 가입'], ['inst', '학교 등록']].map(function (t) { return h('button', { type: 'button', 'aria-pressed': String(t[0] === tab), onclick: function () { landing(t[0]); } }, t[1]); })),
+        h('div', { class: 'seg', style: 'margin-bottom:20px;width:max-content' }, [['login', '로그인'], ['join', '교사 가입'], ['find', '비밀번호 찾기']].map(function (t) { return h('button', { type: 'button', 'aria-pressed': String(t[0] === tab), onclick: function () { landing(t[0]); } }, t[1]); })),
         forms[tab](),
-        h('p', { class: 'small muted', style: 'margin-top:26px' }, C.FOOTER))));
+        h('div', { class: 'row between', style: 'margin-top:26px' }, h('p', { class: 'small muted' }, C.FOOTER), h('button', { type: 'button', class: 'link small', onclick: function () { landing(tab === 'sup' ? 'login' : 'sup'); } }, tab === 'sup' ? '교사 로그인으로' : '슈퍼관리자')))));
     landing.tab = tab;
   }
   function loadInsts() {
@@ -175,6 +191,7 @@
 
   function refresh() {
     if (!S.mode) return;
+    if (S.mode === 'super') return superPage();
     var school = S.state.inst.name || '우리 학교', dark = document.documentElement.dataset.theme === 'dark';
     document.title = C.APP_NAME + ' | ' + school;
     // 다시 그려도 입력 중인 검색창을 잃지 않게 한다
@@ -185,14 +202,61 @@
       h('nav', { class: 'side', 'aria-label': '메뉴' },
         h('div', { class: 'brand' }, C.APP_NAME, h('span', null, school)),
         VIEWS.map(function (v) { return h('button', { type: 'button', class: 'nav', 'aria-current': ui.view === v[0] ? 'page' : null, onclick: function () { go(v[0]); } }, icon(v[0]), innerWidth <= 960 ? v[2] : v[1]); }),
-        h('div', { class: 'foot' }, h('div', { class: 'who' }, h('b', null, S.me.name + (S.me.admin ? '' : ' 선생님')), S.me.admin ? '관리자' : (teacher() || {}).subject || ''),
+        h('div', { class: 'foot' }, h('div', { class: 'who' }, h('b', null, S.me.name + (S.me.admin ? '' : ' 선생님')), S.me.super ? '모든 학교 관리' : S.me.admin ? '관리자' : (teacher() || {}).subject || ''),
           h('button', { type: 'button', class: 'nav', onclick: theme }, dark ? '밝은 화면' : '어두운 화면'), h('button', { type: 'button', class: 'nav', onclick: leave }, '나가기'))),
       h('main', { class: 'page' },
         S.mode === 'demo' ? h('div', { class: 'ribbon' }, h('span', null, '2026년 실제 기록을 옮긴 시연 화면입니다. 교사 이름은 가명이며, 바꾼 내용은 저장되지 않습니다.'),
           h('button', { type: 'button', style: 'font-weight:700;text-decoration:underline;padding:0', onclick: function () { S.openDemo(S.me.admin ? 'teacher' : 'admin', refresh); refresh(); toast(S.me.admin ? '관리자 화면입니다.' : '교사 화면입니다.'); } }, (S.me.admin ? '교사' : '관리자') + ' 화면으로 바꾸기')) : null,
+        S.me.super ? h('div', { class: 'ribbon' }, h('span', null, '슈퍼관리자로 ' + school + '에 들어와 있습니다. 바꾸면 실제로 저장됩니다.'),
+          h('button', { type: 'button', style: 'font-weight:700;text-decoration:underline;padding:0', onclick: toSchools }, '학교 목록으로')) : null,
         PAGES[ui.view](), h('footer', null, C.FOOTER))));
     if (keep) { var el = document.querySelector('[data-keep="' + keep + '"]'); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (e) { /* 무시 */ } } }
     if (modal) drawModal(false);
+  }
+  /* ═════ 슈퍼관리자 ═════ */
+  async function toSchools() { try { await S.backToSuper(); history.replaceState(null, '', location.pathname); refresh(); scrollTo(0, 0); } catch (e) { toast(e.message, true); if (e.auth) leave(); } }
+  /** 슈퍼관리자 요청. 끝나면 목록을 새로 그린다. */
+  async function sup(action, payload, button) {
+    if (button) button.disabled = true;
+    try { var r = await S.post(action, payload); if (r.schools) { S.openSuper(r); refresh(); } toast(r.msg); return r; }
+    catch (e) { toast(e.message, true); if (e.auth) leave(); return null; }
+    finally { if (button) button.disabled = false; }
+  }
+  var WORK = { login: '로그인', superLogin: '슈퍼관리자 로그인', superEnter: '학교 들어가기', superSchool: '학교 상태 변경', registerInstitution: '학교 등록', registerTeacher: '교사 가입 신청', forgot: '비밀번호 찾기 요청', allowReset: '비밀번호 찾기 처리', resetByCode: '비밀번호 바꾸기', resetPassword: '임시 비밀번호 만들기', setTeacherAdmin: '관리자 지정', setTeacherStatus: '교사 계정 상태 변경', migrate: '구버전 기록 이전', addSchedule: '수업나눔 열기', updateSchedule: '수업나눔 고치기', deleteSchedule: '일정 지우기', apply: '참관 신청', cancelApply: '신청 취소', attend: '출석 확인', addReport: '참관록 쓰기', addIdea: '아이디어 쓰기', addComment: '댓글 쓰기', toggleLike: '좋아요', saveProfile: '내 정보 저장', saveConfig: '학교 설정 저장', saveScores: '배점 저장', saveLevels: '등급 저장', joinGroup: '분과 옮기기', uploadFile: '파일 올리기', setStatus: '일정 상태 변경', setExternal: '외부 인원 저장', deleteIdea: '아이디어 지우기' };
+  function superPage() {
+    var d = S.home, sum = function (k) { return d.schools.reduce(function (n, s) { return n + s[k]; }, 0); };
+    var when = function (t) { var x = new Date(Date.parse(t) + 9 * 36e5); return isNaN(x) ? t : x.toISOString().slice(5, 16).replace('-', '. ').replace('T', '. '); };
+    document.title = C.APP_NAME + ' | 슈퍼관리자';
+    $('root').replaceChildren(h('main', { class: 'page', style: 'max-width:1100px;margin:0 auto' },
+      head('슈퍼관리자', '모든 학교를 한곳에서 관리합니다.', h('div', { class: 'row' }, btn('새로고침', 'line', function (e) { sup('superHome', {}, e.currentTarget); }), btn('학교 등록', 'main', schoolForm), btn('나가기', 'line', leave))),
+      kpis([['학교', d.schools.length, '곳', '운영 중 ' + d.schools.filter(function (s) { return s.status !== '중지'; }).length + '곳'], ['교원', sum('teachers'), '명', '모든 학교 합계'], ['가입 승인 대기', sum('waiting'), '명', '학교에 들어가 설정에서 처리'], ['비밀번호 찾기', sum('resets'), '건', '학교에 들어가 설정에서 처리']]),
+      h('div', { class: 'stack' }, d.schools.length ? d.schools.map(function (s) {
+        var off = s.status === '중지', todo = [s.waiting ? '가입 대기 ' + s.waiting + '명' : '', s.resets ? '비밀번호 찾기 ' + s.resets + '건' : ''].filter(Boolean).join(', ');
+        return h('section', { class: 'card' }, h('div', { class: 'row between' },
+          h('div', { style: 'flex:1;min-width:220px' }, h('div', { class: 'row' }, h('h2', null, s.name), h('span', { class: 'tag ' + (off ? 'no' : 'open') }, off ? '중지' : '운영'), todo ? h('span', { class: 'tag plan' }, todo) : null),
+            h('p', { class: 'muted small' }, s.code + ', 교원 ' + s.teachers + '명, 일정 ' + s.schedules + '개'),
+            h('p', { class: 'small' }, '관리자: ' + (s.bosses.concat(s.mail ? [s.mail] : []).join(', ') || '없음. 학교에 들어가 정해 주세요.'))),
+          h('div', { class: 'row' }, btn('들어가기', 'main', async function (e) { var r = await sup('superEnter', { code: s.code }, e.currentTarget); if (r) { S.openLive(r); go(s.waiting || s.resets || !s.bosses.length ? 'set' : 'home'); } }),
+            off ? btn('다시 열기', 'line', function (e) { sup('superSchool', { code: s.code, status: '운영' }, e.currentTarget); })
+              : btn('중지', 'warn', function () { ask(s.name + '을(를) 중지할까요?', '이 학교의 모든 선생님이 바로 로그아웃되고 로그인할 수 없습니다. 자료는 지워지지 않으며 다시 열 수 있습니다.', '중지', function () { sup('superSchool', { code: s.code, status: '중지' }); }); }))));
+      }) : h('p', { class: 'empty' }, '등록된 학교가 없습니다.')),
+      h('section', { class: 'card', style: 'margin-top:16px' }, h('h2', null, '최근 기록'), h('p', { class: 'muted small' }, '누가 했는지는 남기지 않고 시각과 한 일만 남깁니다.'), d.logs.length ? h('div', { class: 'tw' }, h('table', null, h('thead', null, h('tr', null, h('th', null, '시각'), h('th', null, '학교'), h('th', null, '한 일'))), h('tbody', null, d.logs.map(function (l) {
+        return h('tr', null, h('td', { class: 'nw' }, when(l.time)), h('td', { class: 'nw' }, l.inst || '-'), h('td', null, (WORK[l.action] || l.action) + (/super/.test(l.result) ? ' (슈퍼관리자)' : ''))); })))) : h('p', { class: 'empty' }, '기록이 없습니다.')),
+      h('footer', null, C.FOOTER)));
+    if (modal) drawModal(false);
+  }
+  function schoolForm() {
+    openModal(function () { return [top('학교 등록'), form([h('div', { class: 'two' }, field('기관코드', 'code', { hint: '영문·숫자 2~20자', max: 20 }), field('기관명', 'name', { max: 40 })), field('관리자 이메일', 'email', { type: 'email' }), field('관리자 비밀번호', 'pw', { type: 'password', hint: '8자 이상', auto: 'new-password' })],
+      '등록', async function (d) { var r = await S.post('registerInstitution', d); insts = null; closeModal(); await sup('superHome', {}); toast(r.msg); }, btn('그만두기', 'line', closeModal))]; });
+    freeze();
+  }
+  /** 관리자가 처리할 비밀번호 찾기 요청 */
+  function resetBox(list) {
+    async function run(p, e) { if (e) e.currentTarget.disabled = true; try { var r = await S.post('allowReset', p); S.openLive(r); refresh(); toast(r.msg); } catch (x) { toast(x.message, true); if (x.auth) leave(); else refresh(); } }
+    return h('section', { class: 'card', style: 'margin-top:16px' }, h('h2', null, '비밀번호 찾기 요청 ' + list.length + '건'), h('p', { class: 'muted small' }, '선생님을 직접 만나거나 통화해 확인번호가 같은지 본 뒤에만 허용해 주세요. 번호가 다르면 다른 사람이 낸 요청입니다.'),
+      h('ul', { class: 'list' }, list.map(function (t) { var ok = t.resetState === '허용'; return h('li', { class: 'row between' },
+        h('div', { style: 'flex:1;min-width:200px' }, h('div', { class: 'row' }, h('b', null, t.name), h('b', { class: 'num', style: 'font-size:1.15rem;letter-spacing:.04em' }, t.resetCode), ok ? h('span', { class: 'tag open' }, '허용함') : null), h('p', { class: 'muted small' }, t.email ? '등록한 이메일과 맞음' : '등록된 이메일이 없음. 본인인지 꼭 확인해 주세요.')),
+        h('div', { class: 'row' }, ok ? null : btn('허용', 'main', function (e) { run({ name: t.name, code: t.resetCode, allow: true }, e); }), btn(ok ? '허용 취소' : '거절', 'line', function (e) { run({ name: t.name, allow: false }, e); }))); })));
   }
   function teacher() { return S.state.teachers.filter(function (t) { return t.name === S.me.name; })[0]; }
   /** 이름 뒤에 '선생님'을 붙인다. 기록이 없거나 담당자 계정이면 그대로 */
@@ -232,7 +296,9 @@
     var talks = st.reports.map(function (r) { return { t: r.createdAt, who: r.teacherName, title: r.title, kind: '참관록', go: function () { detail(r.scheduleId); } }; })
       .concat(st.ideas.map(function (d) { return { t: d.createdAt, who: d.teacherName, title: d.title, kind: '아이디어', go: function () { ideaModal(d.id); } }; })).sort(function (a, b) { return b.t.localeCompare(a.t); }).slice(0, 5);
     var todo = st.applications.filter(function (a) { return a.teacherName === S.me.name && a.attended && !st.reports.some(function (r) { return r.scheduleId === a.scheduleId && r.teacherName === S.me.name; }) && isLesson(by(st.schedules, a.scheduleId) || {}); });
-    return [head(S.me.admin ? '운영 현황' : S.me.name + ' 선생님, 안녕하세요', S.me.admin ? '한 해 활동과 다음 일정을 확인하세요.' : todo.length ? '아직 쓰지 않은 참관록이 ' + todo.length + '편 있습니다.' : '다음 수업나눔을 살펴보세요.',
+    var jobs = S.mode === 'live' && S.me.admin ? [[st.teachers.filter(function (t) { return t.status === '대기'; }).length, '가입 승인'], [st.teachers.filter(function (t) { return t.resetState === '요청'; }).length, '비밀번호 찾기']].filter(function (x) { return x[0]; }) : [];
+    return [jobs.length ? h('div', { class: 'ribbon' }, h('span', null, '처리할 요청이 있습니다: ' + jobs.map(function (x) { return x[1] + ' ' + x[0] + '건'; }).join(', ')), h('button', { type: 'button', style: 'font-weight:700;text-decoration:underline;padding:0', onclick: function () { go('set'); } }, '설정에서 처리하기')) : null,
+      head(S.me.admin ? '운영 현황' : S.me.name + ' 선생님, 안녕하세요', S.me.admin ? '한 해 활동과 다음 일정을 확인하세요.' : todo.length ? '아직 쓰지 않은 참관록이 ' + todo.length + '편 있습니다.' : '다음 수업나눔을 살펴보세요.',
       btn('수업나눔 열기', 'main', function () { lessonForm(); })),
       kpis([['공개수업', y.classes, '개', y.subjects.length + '개 교과가 참여'], ['연인원', y.total, '명', '활동 ' + y.rows.length + '회 합산'], ['외부 참관', y.outer, '명', '수업나눔의 날 ' + y.shareDays + '회'], ['우리 교원', st.teachers.length, '명', '분과 ' + st.groups.length + '개에서 활동']]),
       h('div', { class: 'grid g2' },
@@ -449,7 +515,10 @@
   /* ═════ 설정 ═════ */
   PAGES.set = function () {
     var st = S.state, live = S.mode === 'live', t = teacher() || {}, out = [head('설정', S.me.admin ? '배점과 등급, 교사 계정을 관리합니다.' : '내 정보를 관리합니다.')];
-    if (live) out.push(h('section', { class: 'card' }, h('h2', { style: 'margin-bottom:10px' }, '내 정보'), form([S.me.name === '운영 담당자' ? null : h('div', { class: 'two' }, field('교과', 'subject', { value: t.subject, max: 20 }), field('이메일', 'email', { type: 'email', value: t.email })), h('div', { class: 'two' }, field('현재 비밀번호', 'oldPw', { type: 'password', auto: 'current-password' }), field('새 비밀번호', 'newPw', { type: 'password', hint: '바꿀 때만, 8자 이상', auto: 'new-password' }))], '저장', async function (d) { var r = await S.post('saveProfile', d); S.openLive(r); refresh(); toast(r.msg); })));
+    var asked = live && S.me.admin ? st.teachers.filter(function (x) { return x.resetState; }) : [];
+    if (asked.length) out.push(resetBox(asked));
+    if (live && S.me.super) { /* 슈퍼관리자는 학교에 내 정보가 없다 */ }
+    else if (live) out.push(h('section', { class: 'card', style: 'margin-top:16px' }, h('h2', { style: 'margin-bottom:10px' }, '내 정보'), form([S.me.name === '운영 담당자' ? null : h('div', { class: 'two' }, field('교과', 'subject', { value: t.subject, max: 20 }), field('이메일', 'email', { type: 'email', value: t.email })), h('div', { class: 'two' }, field('현재 비밀번호', 'oldPw', { type: 'password', auto: 'current-password' }), field('새 비밀번호', 'newPw', { type: 'password', hint: '바꿀 때만, 8자 이상', auto: 'new-password' }))], '저장', async function (d) { var r = await S.post('saveProfile', d); S.openLive(r); refresh(); toast(r.msg); })));
     else out.push(h('p', { class: 'card muted' }, '시연 화면에서는 내 정보와 학교 연결 설정을 바꿀 수 없습니다. 배점과 등급은 바꿔 보실 수 있습니다.'));
     if (!S.me.admin) return out;
     if (live) out.push(h('section', { class: 'card', style: 'margin-top:16px' }, h('h2', { style: 'margin-bottom:10px' }, '학교 설정'), form([field('학교명', 'schoolName', { value: st.inst.name, max: 40 }), field('구글 드라이브 폴더 주소', 'driveUrl', { value: st.inst.driveUrl, hint: '지도안과 참관록 파일을 모을 곳' })], '저장', async function (d) { var r = await S.post('saveConfig', d); S.openLive(r); refresh(); toast(r.msg); })));
@@ -459,8 +528,9 @@
         var r = await S.act('saveLevels', { levels: st.levels.map(function (l, i) { return { icon: d['icon' + i], name: d['name' + i], minScore: d['minScore' + i], color: d['color' + i], desc: l.desc }; }) }, refresh); toast(r.msg); }))));
     var order = { '대기': 0, '승인': 1, '중지': 2 }, list = st.teachers.slice().sort(function (a, b) { return (order[a.status] || 0) - (order[b.status] || 0) || a.name.localeCompare(b.name, 'ko'); });
     out.push(h('section', { class: 'card', style: 'margin-top:16px' }, h('h2', null, '교사 계정 ' + list.length + '명'), h('div', { class: 'tw' }, h('table', null, h('tbody', null, list.map(function (x) {
-      return h('tr', null, h('td', { class: 'nw' }, h('b', null, x.name)), h('td', null, x.subject), h('td', null, h('span', { class: 'tag ' + (x.status === '승인' ? 'open' : x.status === '대기' ? 'plan' : 'no') }, x.status)), h('td', { class: 'r nw' },
+      return h('tr', null, h('td', { class: 'nw' }, h('b', null, x.name), x.boss ? h('span', { class: 'tag', style: 'margin-left:6px' }, '관리자') : null), h('td', null, x.subject), h('td', null, h('span', { class: 'tag ' + (x.status === '승인' ? 'open' : x.status === '대기' ? 'plan' : 'no') }, x.status)), h('td', { class: 'r nw' },
         btn(x.status === '승인' ? '중지' : '승인', 'line', function (e) { act('setTeacherStatus', { name: x.name, status: x.status === '승인' ? '중지' : '승인' }, e.currentTarget); }), ' ',
+        live && S.me.super ? btn(x.boss ? '관리자에서 빼기' : '관리자로', 'line', async function (e) { var b = e.currentTarget; b.disabled = true; try { var r = await S.post('setTeacherAdmin', { name: x.name, admin: !x.boss }); S.openLive(r); refresh(); toast(r.msg); } catch (y) { toast(y.message, true); b.disabled = false; } }) : null, ' ',
         live ? btn('임시 비밀번호', 'line', function () { ask('임시 비밀번호를 만들까요?', x.name + ' 선생님의 지금 비밀번호는 더 이상 쓸 수 없게 됩니다.', '만들기', async function () { try { var r = await S.post('resetPassword', { name: x.name }); openModal(function () { return [top('임시 비밀번호'), h('p', null, x.name + ' 선생님께 직접 전해 주세요. 이 창을 닫으면 다시 볼 수 없습니다.'), h('p', { style: 'font-size:1.6rem;font-weight:800;margin-top:12px;user-select:all' }, r.temp)]; }); } catch (e) { toast(e.message, true); } }); }) : null));
     }))))));
     return out;
@@ -470,7 +540,7 @@
   (async function () {
     var role = new URLSearchParams(location.search).get('demo'), v = location.hash.slice(1); if (!PAGES[v]) v = 'home';
     if (role === 'teacher' || role === 'admin') return demo(role, v);
-    if (C.GAS_URL && await S.resume()) return go(v);
+    if (C.GAS_URL && await S.resume()) return S.mode === 'super' ? refresh() : go(v);
     landing(); loadInsts();
   })();
 })();

@@ -9,7 +9,27 @@
 var MIGRATE = { CODE: 'SAMHYEON', NAME: '삼현여자중학교', SKIP: ['test', '참관'] };
 
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('모두의 전학공').addItem('구버전 계정과 기록 옮기기', 'migrateMenu').addToUi();
+  SpreadsheetApp.getUi().createMenu('모두의 전학공').addItem('슈퍼관리자 암호 정하기', 'superMenu').addItem('구버전 계정과 기록 옮기기', 'migrateMenu').addToUi();
+}
+
+/** 슈퍼관리자 암호를 정하거나 바꾼다. 암호화해 저장하므로 나중에 볼 수는 없다. 바꾸면 로그인해 있던 슈퍼관리자는 풀린다. */
+function superMenu() {
+  var ui = SpreadsheetApp.getUi(), title = '슈퍼관리자 암호 정하기';
+  try {
+    if (!isPrivate_(DriveApp.getFileById(ss_().getId()))) throw userError_('시트 공유가 ‘제한됨’이 아닙니다. 오른쪽 위 [공유]에서 먼저 바꿔 주세요.');
+    var ask = ui.prompt(title, '모든 학교를 관리하는 암호입니다. 10자 이상으로 정하고 다른 곳에서 쓰지 않는 암호를 넣어 주세요.', ui.ButtonSet.OK_CANCEL);
+    if (ask.getSelectedButton() !== ui.Button.OK) return;
+    setSuper_(ask.getResponseText());
+    ui.alert(title, '정했습니다. 웹앱 첫 화면 아래의 [슈퍼관리자]에서 로그인하세요.', ui.ButtonSet.OK);
+  } catch (e) {
+    ui.alert(title, e.user ? e.message : '저장하지 못했습니다: ' + e.message, ui.ButtonSet.OK);
+  }
+}
+function setSuper_(pw) {
+  pw = String(pw || '');
+  if (pw.length < 10 || pw.length > 64) throw userError_('암호는 10자 이상으로 정해 주세요.');
+  if (pw !== pw.trim()) throw userError_('암호 앞뒤에 빈칸이 있습니다.');
+  PropertiesService.getScriptProperties().setProperty('SUPER_HASH', newHash_(pw));
 }
 
 function migrateMenu() {

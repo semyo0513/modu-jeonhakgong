@@ -120,9 +120,33 @@ no('옛 암호 틀림', post('saveProfile', { subject: '국어', email: 'a@test.
 r = post('saveProfile', { subject: '국어', email: 'a@test.kr', oldPw: 'plainpw1', newPw: 'brandnew1' }, t.token); ok('암호 변경', r.ok && post('state', {}, r.token).ok); no('옛 토큰 무효', post('state', {}, t.token), /로그인/);
 r = post('resetPassword', { name: '나교사' }, a.token); ok('임시 암호 로그인', post('login', { inst: 'OLD', id: '나교사', pw: r.temp }).ok);
 const again = post('login', { inst: 'OLD', id: '나교사', pw: r.temp }); post('setTeacherStatus', { name: '나교사', status: '중지' }, a.token); no('중지한 계정', post('state', {}, again.token), /로그인/);
-no('암호 미설정 시 기관 등록 잠금', post('registerInstitution', { master: '' }), /잠겨/); props.ADMIN_PASSCODE = 'test-master-code';
-no('틀린 최고 관리자 암호', post('registerInstitution', { master: 'x', code: 'NEW' }), /맞지/);
-ok('기관 등록', post('registerInstitution', { master: 'test-master-code', code: 'NEW', name: '새학교', email: 'c@test.kr', pw: 'newschool1' }).ok); ok('새 기관은 기본 배점·분과로 시작', post('login', { inst: 'NEW', id: 'c@test.kr', pw: 'newschool1' }).state.groups.length === 4);
+no('암호를 정하기 전 슈퍼관리자', post('superLogin', { pw: '' }), /암호가 아직/); no('짧은 슈퍼관리자 암호', (() => { try { g.setSuper_('short'); return { ok: true }; } catch (e) { return { ok: false, msg: e.message }; } })(), /10자/);
+props.ADMIN_PASSCODE = 'test-master-code'; ok('예전 방식 암호도 사용', post('superLogin', { pw: 'test-master-code' }).ok); g.setSuper_('super-secret-1'); ok('슈퍼관리자 암호는 암호화', /^h1\$/.test(props.SUPER_HASH));
+no('새 암호를 정하면 예전 암호는 막힘', post('superLogin', { pw: 'test-master-code' }), /맞지/); no('로그인 화면으로 슈퍼관리자 흉내', post('login', { inst: 'OLD', id: '@super', pw: 'super-secret-1' }), /맞지/);
+const su = post('superLogin', { pw: 'super-secret-1' }); ok('슈퍼관리자 로그인', su.ok && su.schools.length === 1 && su.schools[0].teachers === 2 && !/"pw"|h1\$/.test(JSON.stringify(su)));
+for (const [k, p] of [['superHome'], ['superEnter', { code: 'OLD' }], ['superSchool', { code: 'OLD', status: '중지' }], ['setTeacherAdmin', { name: '나교사', admin: true }], ['registerInstitution', { code: 'NEW', name: '새학교', email: 'c@test.kr', pw: 'newschool1' }]]) { no('학교 관리자의 ' + k, post(k, p, a.token), /슈퍼관리자만/); no('로그인 없는 ' + k, post(k, p), /로그인/); }
+no('학교를 고르기 전 자료 조회', post('state', {}, su.token), /학교를 먼저/); no('학교를 고르기 전 저장', post('addIdea', { title: 'x', content: 'x' }, su.token), /학교를 먼저/); no('시연 학교 들어가기', post('superEnter', { code: 'DEMO' }, su.token), /찾을 수/);
+no('이전용 코드로 등록', post('registerInstitution', { code: 'SAMHYEON', name: 'x', email: 'c@test.kr', pw: 'newschool1' }, su.token), /이전/);
+ok('기관 등록', post('registerInstitution', { code: 'NEW', name: '새학교', email: 'c@test.kr', pw: 'newschool1' }, su.token).ok); ok('새 기관은 기본 배점·분과로 시작', post('login', { inst: 'NEW', id: 'c@test.kr', pw: 'newschool1' }).state.groups.length === 4);
+const en = post('superEnter', { code: 'OLD' }, su.token); ok('학교에 들어가기', en.ok && en.state.teachers.length === 2); no('슈퍼관리자 암호를 학교에서 변경', post('saveProfile', { oldPw: 'super-secret-1', newPw: 'zzzzzzzz1' }, en.token), /시트 메뉴/);
+ok('다시 승인', post('setTeacherStatus', { name: '나교사', status: '승인' }, en.token).ok); ok('관리자로 지정', post('setTeacherAdmin', { name: '나교사', admin: true }, en.token).state.teachers.find(x => x.name === '나교사').boss);
+r = post('resetPassword', { name: '나교사' }, en.token); let nb = post('login', { inst: 'OLD', id: '나교사', pw: r.temp }); ok('지정한 교사는 관리자 화면', nb.me.admin); post('setTeacherAdmin', { name: '나교사', admin: false }, en.token); no('관리자에서 빼면 바로 막힘', post('resetPassword', { name: '가교사' }, nb.token), /관리자/);
+ok('학교 중지', post('superSchool', { code: 'OLD', status: '중지' }, su.token).schools.find(x => x.code === 'OLD').status === '중지'); no('중지한 학교는 로그인한 사람도 막힘', post('state', {}, nb.token), /로그인/); no('중지한 학교 로그인', post('login', { inst: 'OLD', id: 'boss@test.kr', pw: 'oldpass1' }), /맞지/); ok('중지한 학교는 목록에 없음', !JSON.stringify(get('institutions')).includes('옛중학교'));
+post('superSchool', { code: 'OLD', status: '운영' }, su.token); ok('다시 열기', post('state', {}, nb.token).ok);
+// 비밀번호 찾기: 요청 → 허용 → 변경
+const row = () => { vm.runInContext('sheetMemo_={}', g); return g.teacherRow_('OLD', '나교사'); }, f1 = post('forgot', { inst: 'OLD', name: '나교사', email: 'wrong@test.kr' });
+ok('정보가 틀려도 응답은 같고 요청은 남지 않음', f1.ok && /^[0-9A-F]{4}-[0-9A-F]{4}$/.test(f1.code) && !row().resetState && Object.keys(f1).join() === Object.keys(post('forgot', { inst: 'OLD', name: '없는이' })).join());
+const f2 = post('forgot', { inst: 'OLD', name: '나교사', email: 'B@test.kr' }), chg = (code, pw = 'my-new-pw-1', x = {}) => post('resetByCode', { inst: 'OLD', name: '나교사', code, pw, ...x });
+ok('요청 접수', row().resetState === '요청'); no('허용 전 변경', chg(f2.code), /허용하지/);
+ok('관리자에게만 보임', post('state', {}, a.token).state.teachers.some(x => x.resetCode === f2.code) && !/resetCode|"boss"/.test(JSON.stringify(post('state', {}, nb.token)))); no('교사가 스스로 허용', post('allowReset', { name: '나교사', code: f2.code, allow: true }, nb.token), /관리자/);
+no('다른 확인번호로 허용', post('allowReset', { name: '나교사', code: f1.code, allow: true }, a.token), /확인번호/); ok('허용', post('allowReset', { name: '나교사', code: f2.code, allow: true }, a.token).ok);
+post('forgot', { inst: 'OLD', name: '나교사', email: 'b@test.kr' }); ok('허용한 뒤 남이 다시 요청해도 번호 유지', row().resetCode === f2.code);
+no('틀린 확인번호', chg('0000-0000'), /맞지/); no('짧은 새 비밀번호', chg(f2.code, '123'), /8자/); no('두 칸이 다름', chg(f2.code, 'my-new-pw-1', { pw2: 'x' }), /다릅니다/);
+const keep = row(), stale = new Date(Date.now() - 25 * 36e5).toISOString(); g.patch_('teachers', keep._row, { resetAt: stale }); no('24시간이 지난 허용', chg(f2.code), /지났/); g.patch_('teachers', row()._row, { resetAt: new Date().toISOString() });
+ok('비밀번호 변경', chg(f2.code.toLowerCase().replace('-', ' ')).ok); ok('새 비밀번호 로그인', post('login', { inst: 'OLD', id: '나교사', pw: 'my-new-pw-1' }).ok); no('확인번호 다시 쓰기', chg(f2.code), /맞지/); no('바꾸기 전 로그인은 풀림', post('state', {}, nb.token), /로그인/);
+g.patch_('teachers', row()._row, { email: '' }); for (const k in cache) delete cache[k]; ok('이메일이 없는 교원은 이름만으로 요청', post('forgot', { inst: 'OLD', name: '나교사' }).ok && row().resetState === '요청'); ok('거절', post('allowReset', { name: '나교사', allow: false }, a.token).ok && !row().resetCode);
+for (let i = 0; i < 6; i++) r = post('forgot', { inst: 'OLD', name: '나교사' }); no('연속 요청 잠금', r, /잠겼/); for (let i = 0; i < 9; i++) r = chg('1111-1111'); no('확인번호 연속 실패 잠금', r, /잠겼/);
+for (let i = 0; i < 9; i++) r = post('superLogin', { pw: 'bad' }); no('슈퍼관리자 연속 실패 잠금', r, /잠겼/);
 for (let i = 0; i < 9; i++) r = post('login', { inst: 'OLD', id: '가교사', pw: 'bad' }); no('연속 실패 잠금', r, /잠겼/);
 ok('시연 데이터는 그대로', JSON.stringify(get('demo').state.applications) === JSON.stringify(d.state.applications)); ok('시연 기관 토큰 불가', !JSON.stringify(sheets.institutions.d).includes('undefined'));
 // 구버전 계정과 실명 기록 이전
